@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101d35">
+<title>OpenLexicon — قاموس مفتوح</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1425;--panel:#14233b;--line:#293b58;--text:#edf3ff;--muted:#a8b7ce;--accent:#72b7ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui,Segoe UI,Tahoma,sans-serif}
+main{max-width:850px;margin:auto;padding:28px 18px}header{margin-bottom:24px}h1{margin:0;font-size:32px;direction:ltr;text-align:right}p{color:var(--muted);line-height:1.7}
+.search{display:flex;gap:8px;margin:20px 0}input,select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:13px;font:inherit}input{flex:1;min-width:0}button{background:var(--accent);color:#071426;border:0;border-radius:10px;padding:0 18px;font-weight:700}
+#results{display:grid;gap:14px}.entry{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}.word{direction:ltr;text-align:left;font-size:26px;font-weight:750}.meta{color:var(--muted);font-size:14px;direction:ltr;text-align:left}.sense{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}.sense h3{margin:0 0 8px;font-size:17px}.en{direction:ltr;text-align:left}.tag{display:inline-block;border:1px solid #365477;border-radius:20px;padding:3px 9px;margin:4px;color:#b9d9ff;font-size:12px}.empty{padding:24px;text-align:center;color:var(--muted)}
+</style></head>
+<body><main>
+<header><h1>OpenLexicon</h1><p>قاموس إنجليزي–عربي مفتوح المصدر، يشرح المعاني بصورة منفصلة ويربطها بالأمثلة والاستخدامات.</p></header>
+<div class="search"><input id="q" placeholder="ابحث عن كلمة أو معنى بالعربية..." autocomplete="off"><button id="go">بحث</button></div>
+<div id="results"><div class="empty">اكتب كلمة للبدء. جرّب: run أو develop أو efficient</div></div>
+<p>نسخة تجريبية 0.1.0 — البيانات الحالية توضيحية وليست قاموسًا شاملًا.</p>
+</main>
+<script>
+let entries=[];
+const q=document.getElementById('q'),results=document.getElementById('results');
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function search(){const term=q.value.trim().toLowerCase();if(!term){results.innerHTML='<div class="empty">اكتب كلمة للبحث.</div>';return}
+const found=entries.filter(e=>e.word.toLowerCase().includes(term)||e.senses.some(s=>[s.definition,...s.arabic].join(' ').toLowerCase().includes(term)));
+if(!found.length){results.innerHTML='<div class="empty">لم نعثر على نتيجة في البيانات التجريبية.</div>';return}
+results.innerHTML=found.map(e=>'<article class="entry"><div class="word">'+esc(e.word)+'</div><div class="meta">'+esc(e.part_of_speech||'')+' · '+esc(e.pronunciation||'')+'</div>'+e.senses.map((s,i)=>'<section class="sense"><h3>المعنى '+(i+1)+'</h3><p class="en">'+esc(s.definition)+'</p><p>'+s.arabic.map(esc).join('، ')+'</p>'+(s.examples||[]).map(x=>'<p class="en">'+esc(x.en)+'</p><p>'+esc(x.ar)+'</p>').join('')+'<div>'+(s.synonyms||[]).map(x=>'<span class="tag">'+esc(x)+'</span>').join('')+'</div><div>'+(s.collocations||[]).map(x=>'<span class="tag">'+esc(x)+'</span>').join('')+'</div><div>'+(s.labels||[]).map(x=>'<span class="tag">'+esc(x)+'</span>').join('')+'</div></section>').join('')+'</article>').join('')}
+fetch('../data/entries.json').then(r=>r.json()).then(d=>{entries=d;}).catch(()=>{results.innerHTML='<div class="empty">تعذر تحميل ملف البيانات. شغّل المشروع عبر server.py.</div>'});
+document.getElementById('go').addEventListener('click',search);q.addEventListener('keydown',e=>{if(e.key==='Enter')search()});
+</script></body></html>

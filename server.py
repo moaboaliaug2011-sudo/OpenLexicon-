@@ -1,16 +1,242 @@
 #!/usr/bin/env python3
-"""Tiny standard-library server for the OpenLexicon prototype."""
-from http.server import SimpleHTTPRequestHandler, HTTPServer
+"""OpenLexicon local application server and read-only dictionary API.
+
+Compatible with Python 3.8+ and the standard library only.
+"""
+from __future__ import print_function
+
+import json
 import os
+import sqlite3
+import sys
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-os.chdir(ROOT)
+DATA_DIR = os.path.join(ROOT, "data")
+DATABASE_PATH = os.path.join(DATA_DIR, "openlexicon.sqlite")
+SCHEMA_PATH = os.path.join(ROOT, "schema", "schema.sql")
+ENTRIES_PATH = os.path.join(DATA_DIR, "entries.json")
+MANIFEST_PATH = os.path.join(DATA_DIR, "source-manifest.json")
 
-class Handler(SimpleHTTPRequestHandler):
+
+def open_database(path=None):
+    db_path = path or DATABASE_PATH
+    connection = sqlite3.connect(db_path)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    return connection
+
+
+def ensure_database():
+    """Build the local SQLite database on first run when it is not present."""
+    if os.path.isfile(DATABASE_PATH):
+        return
+    if not os.path.isfile(ENTRIES_PATH):
+        raise RuntimeError("Missing data/entries.json; cannot initialize the dictionary.")
+    tools_dir = os.path.join(ROOT, "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    from import_to_sqlite import import_dataset
+    import_dataset(ENTRIES_PATH, MANIFEST_PATH, SCHEMA_PATH, DATABASE_PATH)
+
+
+def like_pattern(value, mode):
+    escaped = value.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+    if mode == "prefix":
+        return escaped + "%"
+    return "%" + escaped + "%"
+
+
+def entry_payload(connection, entry_id):
+    entry = connection.execute(
+        "SELECT entry_id, language_code, lemma, part_of_speech, source_id "
+        "FROM entries WHERE entry_id = ?", (entry_id,)).fetchone()
+    if not entry:
+        return None
+
+    pronunciations = connection.execute(
+        "SELECT ipa, variety, audio_url FROM pronunciations WHERE entry_id = ? ORDER BY pronunciation_id",
+        (entry_id,)).fetchall()
+
+    senses = connection.execute(
+        "SELECT sense_id, sense_number, part_of_speech, definition, definition_language, nuance_note, source_id "
+        "FROM senses WHERE entry_id = ? ORDER BY sense_number", (entry_id,)).fetchall()
+
+    result_senses = []
+    for sense in senses:
+        sid = sense["sense_id"]
+        translations = connection.execute(
+            "SELECT language_code, text, nuance_note FROM translations WHERE sense_id = ? ORDER BY translation_id",
+            (sid,)).fetchall()
+        examples = connection.execute(
+            "SELECT sentence, sentence_language, translated_sentence, translated_language "
+            "FROM examples WHERE sense_id = ? ORDER BY example_id", (sid,)).fetchall()
+        relations = connection.execute(
+            "SELECT relation_type, target_lemma, target_language, nuance_note "
+            "FROM relations WHERE sense_id = ? ORDER BY relation_type, target_lemma", (sid,)).fetchall()
+        collocations = connection.execute(
+            "SELECT phrase, language_code FROM collocations WHERE sense_id = ? ORDER BY phrase",
+            (sid,)).fetchall()
+        tags = connection.execute(
+            "SELECT t.tag_type, t.tag_value FROM tags t "
+            "JOIN sense_tags st ON st.tag_id = t.tag_id WHERE st.sense_id = ? ORDER BY t.tag_type, t.tag_value",
+            (sid,)).fetchall()
+        source = connection.execute(
+            "SELECT name, license_id, license_status, source_url FROM sources WHERE source_id = ?",
+            (sense["source_id"],)).fetchone()
+
+        result_senses.append({
+            "sense_id": sid,
+            "number": sense["sense_number"],
+            "part_of_speech": sense["part_of_speech"],
+            "definition": sense["definition"],
+            "definition_language": sense["definition_language"],
+            "nuance_note": sense["nuance_note"],
+            "translations": [dict(row) for row in translations],
+            "examples": [dict(row) for row in examples],
+            "relations": [dict(row) for row in relations],
+            "collocations": [dict(row) for row in collocations],
+            "tags": [dict(row) for row in tags],
+            "source": dict(source) if source else None
+        })
+
+    return {
+        "entry_id": entry["entry_id"],
+        "language": entry["language_code"],
+        "word": entry["lemma"],
+        "part_of_speech": entry["part_of_speech"],
+        "pronunciations": [dict(row) for row in pronunciations],
+        "senses": result_senses
+    }
+
+
+def search_database(db_path, query="", mode="contains", limit=30):
+    """Search headwords, Arabic translations, and definitions in SQLite."""
+    query = " ".join((query or "").strip().casefold().split())
+    mode = mode if mode in ("exact", "prefix", "contains") else "contains"
+    try:
+        limit = max(1, min(int(limit), 50))
+    except (TypeError, ValueError):
+        limit = 30
+
+    connection = open_database(db_path)
+    try:
+        if not query:
+            where_sql = "1 = 1"
+            parameters = []
+            order_sql = "e.normalized_lemma ASC"
+        elif mode == "exact":
+            where_sql = (
+                "(e.normalized_lemma = ? COLLATE NOCASE OR "
+                "EXISTS (SELECT 1 FROM senses s JOIN translations t ON t.sense_id=s.sense_id "
+                "WHERE s.entry_id=e.entry_id AND t.text = ? COLLATE NOCASE) OR "
+                "EXISTS (SELECT 1 FROM senses s WHERE s.entry_id=e.entry_id AND s.definition = ? COLLATE NOCASE))"
+            )
+            parameters = [query, query, query]
+            order_sql = "CASE WHEN e.normalized_lemma = ? COLLATE NOCASE THEN 0 ELSE 1 END, e.normalized_lemma"
+        else:
+            pattern = like_pattern(query, mode)
+            where_sql = (
+                "(e.normalized_lemma LIKE ? ESCAPE '!' OR "
+                "EXISTS (SELECT 1 FROM senses s JOIN translations t ON t.sense_id=s.sense_id "
+                "WHERE s.entry_id=e.entry_id AND t.text LIKE ? ESCAPE '!') OR "
+                "EXISTS (SELECT 1 FROM senses s WHERE s.entry_id=e.entry_id AND s.definition LIKE ? ESCAPE '!'))"
+            )
+            parameters = [pattern, pattern, pattern]
+            order_sql = "CASE WHEN e.normalized_lemma = ? COLLATE NOCASE THEN 0 WHEN e.normalized_lemma LIKE ? ESCAPE '!' THEN 1 ELSE 2 END, e.normalized_lemma"
+            parameters.extend([query, like_pattern(query, "prefix")])
+
+        count_sql = "SELECT COUNT(*) AS total FROM entries e WHERE " + where_sql
+        count_parameters = parameters[:3] if query and mode == "exact" else (
+            parameters[:3] if query else [])
+        total = connection.execute(count_sql, count_parameters).fetchone()["total"]
+
+        select_sql = (
+            "SELECT e.entry_id FROM entries e WHERE " + where_sql +
+            " ORDER BY " + order_sql + " LIMIT ?"
+        )
+        select_parameters = list(parameters) + [limit]
+        rows = connection.execute(select_sql, select_parameters).fetchall()
+        results = [entry_payload(connection, row["entry_id"]) for row in rows]
+        return {"query": query, "mode": mode, "total": total, "results": results}
+    finally:
+        connection.close()
+
+
+def database_stats(db_path=None):
+    connection = open_database(db_path)
+    try:
+        entries = connection.execute("SELECT COUNT(*) AS n FROM entries").fetchone()["n"]
+        senses = connection.execute("SELECT COUNT(*) AS n FROM senses").fetchone()["n"]
+        sources = connection.execute("SELECT COUNT(*) AS n FROM sources").fetchone()["n"]
+        return {"status": "ok", "entries": entries, "senses": senses, "sources": sources}
+    finally:
+        connection.close()
+
+
+class OpenLexiconHandler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super(OpenLexiconHandler, self).__init__(*args, directory=ROOT, **kwargs)
+
     def end_headers(self):
-        self.send_header("Cache-Control", "no-cache")
-        super().end_headers()
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        super(OpenLexiconHandler, self).end_headers()
+
+    def send_json(self, payload, status=200):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        if parsed.path == "/":
+            self.send_response(302)
+            self.send_header("Location", "/app/")
+            self.end_headers()
+            return
+
+        if parsed.path.startswith("/api/"):
+            try:
+                ensure_database()
+                if parsed.path == "/api/health":
+                    self.send_json(database_stats())
+                    return
+                if parsed.path == "/api/search":
+                    args = parse_qs(parsed.query)
+                    query = args.get("q", [""])[0]
+                    mode = args.get("mode", ["contains"])[0]
+                    limit = args.get("limit", ["30"])[0]
+                    self.send_json(search_database(DATABASE_PATH, query, mode, limit))
+                    return
+                self.send_json({"error": "API endpoint not found"}, 404)
+            except Exception as exc:
+                self.send_json({"error": "Server error", "detail": str(exc)}, 500)
+            return
+
+        super(OpenLexiconHandler, self).do_GET()
+
+    def log_message(self, fmt, *args):
+        sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
+
+
+def main():
+    ensure_database()
+    stats = database_stats()
+    print("OpenLexicon is ready: http://127.0.0.1:8000/app/")
+    print("Database: {entries} entries, {senses} senses".format(**stats))
+    server = ThreadingHTTPServer(("127.0.0.1", 8000), OpenLexiconHandler)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nOpenLexicon stopped.")
+    finally:
+        server.server_close()
+
 
 if __name__ == "__main__":
-    print("OpenLexicon: http://127.0.0.1:8000/app/")
-    HTTPServer(("127.0.0.1", 8000), Handler).serve_forever()
+    main()

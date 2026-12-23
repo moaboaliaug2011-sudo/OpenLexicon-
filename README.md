@@ -15,8 +15,9 @@ On first launch, the server creates `data/openlexicon.sqlite` from the JSON demo
 ## Local API
 - `GET /api/health`: database status and entry/sense/source counts.
 - `GET /api/search?q=run&mode=contains&limit=30`: searches headwords, Arabic translations, and definitions.
+- `GET /api/entry?id=en-run`: fetches a saved entry by its local ID.
 - Search modes: `exact`, `prefix`, and `contains`.
-- Maximum result limit: 50.
+- Maximum search result limit: 50.
 
 The API is read-only. The browser UI sends requests to the local server; it does not access a remote service.
 
@@ -38,7 +39,7 @@ The importer creates `data/openlexicon.sqlite`. It recreates the target database
 - IPA and pronunciation-variety metadata where supplied.
 - Examples with translations.
 - Sense-specific synonyms, antonyms, collocations, and usage labels.
-- Local favorites stored in the browser.
+- Local favorites stored in the browser and independently retrievable.
 - Responsive interface.
 - Local SQLite API, with no remote dependencies.
 

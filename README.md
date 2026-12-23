@@ -2,26 +2,26 @@
 
 An open-source, offline-first English–Arabic dictionary and vocabulary-learning project.
 
-> **Status:** Early prototype. The interface uses a small demonstration dataset; it is not yet a complete dictionary or a substitute for professionally reviewed lexical resources.
+> **Status:** Early working prototype. The application now reads from a local SQLite database through a Python API. The bundled dataset is a small demonstration set, not a complete dictionary.
 
-## Goals
-- Keep each meaning (sense) separate from other meanings of the same word.
-- Attach translations, examples, relations, collocations, and labels to the correct sense.
-- Work offline after the local app and data have been downloaded.
-- Separate application code, lexical content, and import tools.
-- Record the origin and license status of every imported dataset.
-- Keep the toolchain lightweight and compatible with Python 3.8+.
-
-## Run locally (Windows 7 / Python 3.8)
+## Run locally (Windows 7 / Python 3.8+)
 1. Extract the project folder.
 2. Make sure Python is available as `python` in Command Prompt.
 3. Run `run_windows.bat`.
 4. Open `http://127.0.0.1:8000/app/`.
 
-The UI itself has no npm or pip dependencies. Keep the command window open while using it. Press `Ctrl+C` to stop the local server.
+On first launch, the server creates `data/openlexicon.sqlite` from the JSON demo data when the database does not exist. No pip or npm packages are needed. Keep the command window open. Press `Ctrl+C` to stop the server.
 
-## Data pipeline
-Run these commands from the project root:
+## Local API
+- `GET /api/health`: database status and entry/sense/source counts.
+- `GET /api/search?q=run&mode=contains&limit=30`: searches headwords, Arabic translations, and definitions.
+- Search modes: `exact`, `prefix`, and `contains`.
+- Maximum result limit: 50.
+
+The API is read-only. The browser UI sends requests to the local server; it does not access a remote service.
+
+## Build and test the data engine
+Run from the project root:
 
 ```bat
 python tools\validate_data.py
@@ -29,31 +29,31 @@ python tools\import_to_sqlite.py
 python -m unittest discover -s tests -v
 ```
 
-The importer creates `data/openlexicon.sqlite`. It uses Python's standard-library `sqlite3` and recreates the output database each time. Back up any database you need before rerunning it.
+The importer creates `data/openlexicon.sqlite`. It recreates the target database when invoked, so back up any database you need before rerunning it. The generated SQLite file is a local build artifact and is ignored by Git.
 
-## Prototype features
-- Search English headwords and Arabic equivalents/definitions.
-- Sense-level Arabic translations.
+## Current application features
+- Search English headwords, Arabic translations, and definitions.
+- Exact, prefix, and contains search modes.
+- Sense-separated meanings and Arabic equivalents.
+- IPA and pronunciation-variety metadata where supplied.
 - Examples with translations.
-- Sense-specific synonyms, collocations, and usage labels.
-- IPA fields where supplied.
-- Local favorites in the browser.
+- Sense-specific synonyms, antonyms, collocations, and usage labels.
+- Local favorites stored in the browser.
+- Responsive interface.
+- Local SQLite API, with no remote dependencies.
+
+## Data and licensing
+The sample entries are demonstration content, not copied from U-Dictionary, Oxford, Cambridge, Collins, or other proprietary dictionaries. Their data-license status is explicitly marked `PENDING_REVIEW`; do not redistribute them as an approved standalone dataset until reviewed.
+
+Third-party data must not be imported until the exact release license, attribution, and share-alike conditions have been checked. See [DATA-SOURCES.md](DATA-SOURCES.md) and [docs/DATA-ENGINE.md](docs/DATA-ENGINE.md). The MIT license for application code does not automatically apply to datasets or audio.
 
 ## Project structure
 - `app/`: web application
-- `data/`: demonstration entries and source manifest
+- `data/`: demo entries and source manifest
 - `schema/`: normalized SQLite schema
-- `tools/`: validator and SQLite importer
-- `tests/`: automated tests
+- `tools/`: dataset validation and importer
+- `tests/`: importer and API tests
 - `docs/`: architecture and data-engine notes
-- `server.py`: Python standard-library local server
+- `server.py`: local server and read-only API
 
-## Data and licensing
-The sample entries are demonstration content, not copied from U-Dictionary, Oxford, Cambridge, Collins, or other proprietary dictionaries. Their data-license status is explicitly marked `PENDING_REVIEW`; do not redistribute them as an approved standalone dataset until that status is resolved.
-
-Third-party data must not be imported until the exact release license, attribution, and share-alike conditions have been reviewed. See [DATA-SOURCES.md](DATA-SOURCES.md) and [docs/DATA-ENGINE.md](docs/DATA-ENGINE.md). The MIT license for application code does not automatically apply to datasets or audio.
-
-## Contributing
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting code or data. Include source URL, version/retrieval date, exact license, attribution, and transformations for all data contributions.
-
-See [README_AR.md](README_AR.md) for Arabic documentation and [docs/ROADMAP.md](docs/ROADMAP.md) for planned work.
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting code or data. See [README_AR.md](README_AR.md) for Arabic documentation and [docs/ROADMAP.md](docs/ROADMAP.md) for planned work.

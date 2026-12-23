@@ -267,6 +267,25 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
     });
   }
 
+  function loadFavoriteEntries() {
+    var ids = Object.keys(favorites).filter(function (id) { return !!favorites[id]; });
+    if (!ids.length) {
+      currentResults = [];
+      renderResults();
+      return;
+    }
+    resultsNode.innerHTML = '<div class="empty"><strong>جارٍ تحميل المفضلة</strong>نسترجع الكلمات المحفوظة من قاعدة البيانات...</div>';
+    Promise.all(ids.map(function (id) {
+      return api("/api/entry?id=" + encodeURIComponent(id)).catch(function () { return null; });
+    })).then(function (entries) {
+      currentResults = entries.filter(function (entry) { return !!entry; });
+      renderResults();
+      countNode.textContent = currentResults.length + " كلمة محفوظة";
+    }).catch(function () {
+      showMessage("تعذر تحميل المفضلة", "تحقق من اتصال قاعدة البيانات المحلية.");
+    });
+  }
+
   function saveFavorites() {
     try { localStorage.setItem("openlexicon:favorites", JSON.stringify(favorites)); }
     catch (ignore) {}
@@ -282,13 +301,13 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
     currentTab = "all";
     allTab.classList.add("active");
     favoritesTab.classList.remove("active");
-    renderResults();
+    performSearch();
   });
   favoritesTab.addEventListener("click", function () {
     currentTab = "favorites";
     favoritesTab.classList.add("active");
     allTab.classList.remove("active");
-    renderResults();
+    loadFavoriteEntries();
   });
 
   resultsNode.addEventListener("click", function (event) {

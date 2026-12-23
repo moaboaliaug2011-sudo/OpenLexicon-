@@ -2,9 +2,10 @@
 
 ## Unreleased — SQLite application
 - Connected the local Python server to the normalized SQLite database.
-- Added a read-only JSON API for health checks and dictionary search.
+- Added read-only JSON API endpoints for health checks, dictionary search, and direct entry lookup.
 - Added exact, prefix, and contains search across English headwords, Arabic translations, and definitions.
 - Rebuilt the responsive UI around the API, with sense-separated entries and local favorites.
+- Made saved words retrievable independently of the current search results.
 - Added API tests and expanded setup documentation.
 
 ## Data foundation

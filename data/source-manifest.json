@@ -1,0 +1,12 @@
+{
+  "source_id": "openlexicon-demo-v0.1",
+  "name": "OpenLexicon demonstration entries",
+  "source_url": null,
+  "dataset_version": "0.1.0",
+  "retrieved_at": null,
+  "license_id": "PENDING_REVIEW",
+  "license_url": null,
+  "attribution_text": "Original demonstration content prepared for the OpenLexicon prototype.",
+  "license_status": "pending_review",
+  "notes": "Prototype-only sample data. Confirm and record the applicable data license before redistribution as a standalone dataset."
+}

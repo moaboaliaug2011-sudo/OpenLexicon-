@@ -133,7 +133,7 @@ def search_database(db_path, query="", mode="contains", limit=30):
                 "WHERE s.entry_id=e.entry_id AND t.text = ? COLLATE NOCASE) OR "
                 "EXISTS (SELECT 1 FROM senses s WHERE s.entry_id=e.entry_id AND s.definition = ? COLLATE NOCASE))"
             )
-            parameters = [query, query, query]
+            parameters = [query, query, query, query]
             order_sql = "CASE WHEN e.normalized_lemma = ? COLLATE NOCASE THEN 0 ELSE 1 END, e.normalized_lemma"
         else:
             pattern = like_pattern(query, mode)

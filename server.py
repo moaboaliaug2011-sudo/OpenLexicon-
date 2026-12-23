@@ -175,6 +175,14 @@ def database_stats(db_path=None):
         connection.close()
 
 
+def get_entry_by_id(db_path, entry_id):
+    connection = open_database(db_path)
+    try:
+        return entry_payload(connection, entry_id)
+    finally:
+        connection.close()
+
+
 class OpenLexiconHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super(OpenLexiconHandler, self).__init__(*args, directory=ROOT, **kwargs)
@@ -212,6 +220,18 @@ class OpenLexiconHandler(SimpleHTTPRequestHandler):
                     mode = args.get("mode", ["contains"])[0]
                     limit = args.get("limit", ["30"])[0]
                     self.send_json(search_database(DATABASE_PATH, query, mode, limit))
+                    return
+                if parsed.path == "/api/entry":
+                    args = parse_qs(parsed.query)
+                    entry_id = args.get("id", [""])[0]
+                    if not entry_id:
+                        self.send_json({"error": "Entry id is required"}, 400)
+                        return
+                    entry = get_entry_by_id(DATABASE_PATH, entry_id)
+                    if not entry:
+                        self.send_json({"error": "Entry not found"}, 404)
+                        return
+                    self.send_json(entry)
                     return
                 self.send_json({"error": "API endpoint not found"}, 404)
             except Exception as exc:

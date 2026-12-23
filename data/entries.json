@@ -1,0 +1,253 @@
+[
+  {
+    "word": "run",
+    "part_of_speech": "verb",
+    "pronunciation": "/rʌn/",
+    "senses": [
+      {
+        "definition": "To move quickly on foot, faster than walking.",
+        "arabic": [
+          "يجري",
+          "يركض"
+        ],
+        "examples": [
+          {
+            "en": "I run every morning.",
+            "ar": "أجري كل صباح."
+          }
+        ],
+        "synonyms": [
+          "jog",
+          "sprint"
+        ],
+        "collocations": [
+          "run fast",
+          "go for a run"
+        ],
+        "labels": [
+          "daily life",
+          "movement"
+        ]
+      },
+      {
+        "definition": "To manage or be in charge of a business, organization, or activity.",
+        "arabic": [
+          "يدير",
+          "يتولى تشغيل"
+        ],
+        "examples": [
+          {
+            "en": "She runs a small business.",
+            "ar": "هي تدير مشروعًا صغيرًا."
+          }
+        ],
+        "synonyms": [
+          "manage",
+          "operate"
+        ],
+        "collocations": [
+          "run a business",
+          "run a team"
+        ],
+        "labels": [
+          "business",
+          "work"
+        ]
+      }
+    ]
+  },
+  {
+    "word": "develop",
+    "part_of_speech": "verb",
+    "pronunciation": "/dɪˈveləp/",
+    "senses": [
+      {
+        "definition": "To grow or change and become more advanced.",
+        "arabic": [
+          "يتطور",
+          "ينمو"
+        ],
+        "examples": [
+          {
+            "en": "Children develop language skills over time.",
+            "ar": "يطور الأطفال مهارات اللغة بمرور الوقت."
+          }
+        ],
+        "synonyms": [
+          "evolve",
+          "progress"
+        ],
+        "collocations": [
+          "develop skills",
+          "develop rapidly"
+        ],
+        "labels": [
+          "education",
+          "general"
+        ]
+      }
+    ]
+  },
+  {
+    "word": "remarkable",
+    "part_of_speech": "adjective",
+    "pronunciation": "/rɪˈmɑːrkəbəl/",
+    "senses": [
+      {
+        "definition": "Unusual or surprising in a way that causes people to notice it.",
+        "arabic": [
+          "ملحوظ",
+          "استثنائي",
+          "جدير بالملاحظة"
+        ],
+        "examples": [
+          {
+            "en": "She made remarkable progress.",
+            "ar": "أحرزت تقدمًا ملحوظًا."
+          }
+        ],
+        "synonyms": [
+          "exceptional",
+          "extraordinary"
+        ],
+        "collocations": [
+          "remarkable achievement",
+          "remarkable progress"
+        ],
+        "labels": [
+          "formal",
+          "academic"
+        ]
+      }
+    ]
+  },
+  {
+    "word": "resilience",
+    "part_of_speech": "noun",
+    "pronunciation": "/rɪˈzɪliəns/",
+    "senses": [
+      {
+        "definition": "The ability to recover or adapt after difficulty or change.",
+        "arabic": [
+          "المرونة",
+          "القدرة على التعافي والتكيف"
+        ],
+        "examples": [
+          {
+            "en": "Resilience helps communities recover after difficulties.",
+            "ar": "تساعد المرونة المجتمعات على التعافي بعد الصعوبات."
+          }
+        ],
+        "synonyms": [
+          "adaptability",
+          "toughness"
+        ],
+        "collocations": [
+          "emotional resilience",
+          "build resilience"
+        ],
+        "labels": [
+          "academic",
+          "psychology"
+        ]
+      }
+    ]
+  },
+  {
+    "word": "independence",
+    "part_of_speech": "noun",
+    "pronunciation": "/ˌɪndɪˈpendəns/",
+    "senses": [
+      {
+        "definition": "The state of being free from control by another person or organization.",
+        "arabic": [
+          "الاستقلال",
+          "الاعتماد على النفس"
+        ],
+        "examples": [
+          {
+            "en": "The project encourages learner independence.",
+            "ar": "يشجع المشروع استقلالية المتعلم."
+          }
+        ],
+        "synonyms": [
+          "autonomy",
+          "self-reliance"
+        ],
+        "collocations": [
+          "personal independence",
+          "financial independence"
+        ],
+        "labels": [
+          "general",
+          "education"
+        ]
+      }
+    ]
+  },
+  {
+    "word": "efficient",
+    "part_of_speech": "adjective",
+    "pronunciation": "/ɪˈfɪʃənt/",
+    "senses": [
+      {
+        "definition": "Working well without wasting time, energy, or resources.",
+        "arabic": [
+          "فعّال",
+          "كفء"
+        ],
+        "examples": [
+          {
+            "en": "We need a more efficient search system.",
+            "ar": "نحتاج إلى نظام بحث أكثر كفاءة."
+          }
+        ],
+        "synonyms": [
+          "effective",
+          "productive"
+        ],
+        "collocations": [
+          "efficient method",
+          "energy efficient"
+        ],
+        "labels": [
+          "work",
+          "technology"
+        ]
+      }
+    ]
+  },
+  {
+    "word": "sophisticated",
+    "part_of_speech": "adjective",
+    "pronunciation": "/səˈfɪstɪkeɪtɪd/",
+    "senses": [
+      {
+        "definition": "Having a high level of complexity, knowledge, or refinement.",
+        "arabic": [
+          "متطور",
+          "معقد",
+          "راقي"
+        ],
+        "examples": [
+          {
+            "en": "The application uses a sophisticated search engine.",
+            "ar": "يستخدم التطبيق محرك بحث متطورًا."
+          }
+        ],
+        "synonyms": [
+          "advanced",
+          "complex"
+        ],
+        "collocations": [
+          "sophisticated system",
+          "sophisticated analysis"
+        ],
+        "labels": [
+          "technology",
+          "formal"
+        ]
+      }
+    ]
+  }
+]\n

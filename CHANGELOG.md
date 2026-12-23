@@ -1,14 +1,17 @@
 # Changelog
 
-## Unreleased — Data foundation
+## Unreleased — SQLite application
+- Connected the local Python server to the normalized SQLite database.
+- Added a read-only JSON API for health checks and dictionary search.
+- Added exact, prefix, and contains search across English headwords, Arabic translations, and definitions.
+- Rebuilt the responsive UI around the API, with sense-separated entries and local favorites.
+- Added API tests and expanded setup documentation.
+
+## Data foundation
 - Added a normalized SQLite schema for entries, senses, translations, examples, relations, collocations, tags, and sources.
-- Added a standard-library JSON-to-SQLite importer.
-- Added source/license manifest with a pending-review state for demo content.
-- Added dataset validation and unit tests.
-- Added data-engine documentation and local pipeline instructions.
+- Added JSON-to-SQLite import, validation, source/license tracking, and automated tests.
 
 ## 0.1.0 — Initial public prototype
-- Added a lightweight Arabic/English dictionary interface.
-- Added a small demonstration dataset with sense-level translations and examples.
-- Added a local Python standard-library server and Windows launcher.
+- Added a lightweight Arabic/English dictionary interface and a small sample dataset.
+- Added a local Python server and Windows launcher.
 - Added contribution and data licensing policies.

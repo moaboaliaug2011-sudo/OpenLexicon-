@@ -4,7 +4,7 @@ import sqlite3
 import tempfile
 import unittest
 
-from tools.import_to_sqlite import import_dataset, validate_payload
+from tools.import_to_sqlite import import_dataset, normalize_entries, validate_payload
 
 
 class ImporterTests(unittest.TestCase):
@@ -37,7 +37,25 @@ class ImporterTests(unittest.TestCase):
         self.assertEqual(db.execute("SELECT COUNT(*) FROM senses").fetchone()[0], 2)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM translations").fetchone()[0], 2)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM relations").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT license_status FROM sources").fetchone()[0], "pending_review")
         db.close()
+
+    def test_accepts_previous_wrapped_json_format(self):
+        old_format = {"entries": [{
+            "id": "en-run", "lemma": "run", "language": "en",
+            "pronunciations": [{"ipa": "/rʌn/", "variety": "British English"}],
+            "senses": [{
+                "id": "en-run-v-1", "partOfSpeech": "verb",
+                "definition": "To move quickly on foot.",
+                "translations": [{"language": "ar", "text": "يجري"}],
+                "examples": [{"text": "I run.", "translation": "أنا أجري."}],
+                "synonyms": ["jog"]
+            }]
+        }]}
+        normalized = normalize_entries(old_format)
+        self.assertEqual(normalized[0]["word"], "run")
+        self.assertEqual(normalized[0]["senses"][0]["arabic"], ["يجري"])
+        self.assertEqual(normalized[0]["senses"][0]["examples"][0]["en"], "I run.")
 
     def test_validator_rejects_missing_translation(self):
         broken = [{"word": "test", "part_of_speech": "noun",

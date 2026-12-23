@@ -14,7 +14,7 @@
 - [x] Unit tests for separate senses and invalid translations
 - [ ] Add a documented canonical JSON schema
 - [ ] Connect the browser UI to the normalized database API
-- [ ] Add CI checks for validation, imports, and tests
+- [x] Add CI checks for validation, imports, and tests
 
 ## v0.3 — Lexical quality
 - [ ] Add source-specific adapters for approved open datasets

@@ -1,0 +1,71 @@
+import json
+import os
+import shutil
+import sqlite3
+import tempfile
+import unittest
+
+from tools.import_to_sqlite import import_dataset
+from server import database_stats, search_database
+
+
+class SearchApiTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.mkdtemp(prefix="openlex-api-test-")
+        self.input_path = os.path.join(self.temp, "entries.json")
+        self.manifest_path = os.path.join(self.temp, "manifest.json")
+        self.output_path = os.path.join(self.temp, "test.sqlite")
+        self.schema_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "schema", "schema.sql")
+        entries = [{
+            "word": "run", "part_of_speech": "verb", "pronunciation": "/rʌn/",
+            "senses": [
+                {"definition": "To move quickly on foot.", "arabic": ["يجري"],
+                 "examples": [{"en": "I run.", "ar": "أنا أجري."}],
+                 "synonyms": ["jog"], "collocations": ["run fast"], "labels": ["movement"]},
+                {"definition": "To manage a business.", "arabic": ["يدير"],
+                 "examples": [{"en": "She runs a shop.", "ar": "هي تدير متجرًا."}],
+                 "synonyms": ["manage"], "collocations": ["run a business"], "labels": ["business"]}
+            ]
+        }]
+        manifest = {"source_id": "test-source", "name": "Test dataset",
+                    "license_id": "TEST", "license_status": "pending_review"}
+        with open(self.input_path, "w", encoding="utf-8") as handle:
+            json.dump(entries, handle, ensure_ascii=False)
+        with open(self.manifest_path, "w", encoding="utf-8") as handle:
+            json.dump(manifest, handle, ensure_ascii=False)
+        import_dataset(self.input_path, self.manifest_path, self.schema_path, self.output_path)
+
+    def test_exact_headword_search(self):
+        result = search_database(self.output_path, "RUN", "exact")
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["results"][0]["word"], "run")
+        self.assertEqual(len(result["results"][0]["senses"]), 2)
+
+    def test_arabic_translation_search(self):
+        result = search_database(self.output_path, "يدير", "contains")
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["results"][0]["word"], "run")
+
+    def test_prefix_search(self):
+        result = search_database(self.output_path, "ru", "prefix")
+        self.assertEqual(result["total"], 1)
+
+    def test_sense_relations_and_examples_are_returned(self):
+        result = search_database(self.output_path, "run", "exact")
+        first = result["results"][0]["senses"][0]
+        self.assertEqual(first["translations"][0]["text"], "يجري")
+        self.assertEqual(first["relations"][0]["target_lemma"], "jog")
+        self.assertEqual(first["examples"][0]["translated_sentence"], "أنا أجري.")
+
+    def test_stats(self):
+        stats = database_stats(self.output_path)
+        self.assertEqual(stats["entries"], 1)
+        self.assertEqual(stats["senses"], 2)
+        self.assertEqual(stats["sources"], 1)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from tools.import_to_sqlite import import_dataset
-from server import database_stats, search_database
+from server import database_stats, get_entry_by_id, search_database
 
 
 class SearchApiTests(unittest.TestCase):
@@ -62,6 +62,15 @@ class SearchApiTests(unittest.TestCase):
         self.assertEqual(stats["entries"], 1)
         self.assertEqual(stats["senses"], 2)
         self.assertEqual(stats["sources"], 1)
+
+    def test_lookup_saved_entry_by_id(self):
+        connection = sqlite3.connect(self.output_path)
+        entry_id = connection.execute("SELECT entry_id FROM entries").fetchone()[0]
+        connection.close()
+        entry = get_entry_by_id(self.output_path, entry_id)
+        self.assertEqual(entry["word"], "run")
+        self.assertEqual(len(entry["senses"]), 2)
+        self.assertIsNone(get_entry_by_id(self.output_path, "missing-entry"))
 
     def tearDown(self):
         shutil.rmtree(self.temp)

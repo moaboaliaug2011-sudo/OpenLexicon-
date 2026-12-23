@@ -1,30 +1,319 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#101d35">
 <title>OpenLexicon — قاموس مفتوح</title>
 <style>
-:root{color-scheme:dark;--bg:#0b1425;--panel:#14233b;--line:#293b58;--text:#edf3ff;--muted:#a8b7ce;--accent:#72b7ff}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui,Segoe UI,Tahoma,sans-serif}
-main{max-width:850px;margin:auto;padding:28px 18px}header{margin-bottom:24px}h1{margin:0;font-size:32px;direction:ltr;text-align:right}p{color:var(--muted);line-height:1.7}
-.search{display:flex;gap:8px;margin:20px 0}input,select{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:13px;font:inherit}input{flex:1;min-width:0}button{background:var(--accent);color:#071426;border:0;border-radius:10px;padding:0 18px;font-weight:700}
-#results{display:grid;gap:14px}.entry{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}.word{direction:ltr;text-align:left;font-size:26px;font-weight:750}.meta{color:var(--muted);font-size:14px;direction:ltr;text-align:left}.sense{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}.sense h3{margin:0 0 8px;font-size:17px}.en{direction:ltr;text-align:left}.tag{display:inline-block;border:1px solid #365477;border-radius:20px;padding:3px 9px;margin:4px;color:#b9d9ff;font-size:12px}.empty{padding:24px;text-align:center;color:var(--muted)}
-</style></head>
-<body><main>
-<header><h1>OpenLexicon</h1><p>قاموس إنجليزي–عربي مفتوح المصدر، يشرح المعاني بصورة منفصلة ويربطها بالأمثلة والاستخدامات.</p></header>
-<div class="search"><input id="q" placeholder="ابحث عن كلمة أو معنى بالعربية..." autocomplete="off"><button id="go">بحث</button></div>
-<div id="results"><div class="empty">اكتب كلمة للبدء. جرّب: run أو develop أو efficient</div></div>
-<p>نسخة تجريبية 0.1.0 — البيانات الحالية توضيحية وليست قاموسًا شاملًا.</p>
+:root{color-scheme:dark;--bg:#091321;--panel:#111f33;--panel2:#162842;--line:#2a405e;--text:#edf4ff;--muted:#9eafc6;--accent:#75b9ff;--accent2:#b5dcff;--ok:#77d6ad;--warn:#f1c77b}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#122542 0,#091321 58%);color:var(--text);font:16px system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;min-height:100vh}
+button,input,select{font:inherit}
+button{cursor:pointer}
+.shell{max-width:1020px;margin:0 auto;padding:30px 20px 56px}
+.topline{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:30px}
+.brand{display:flex;align-items:center;gap:12px}
+.brandmark{width:44px;height:44px;border-radius:14px;background:linear-gradient(145deg,#244c78,#142842);border:1px solid #426992;display:grid;place-items:center;color:#c6e5ff;font-size:22px;font-weight:800}
+.brandname{font-weight:800;letter-spacing:.2px;font-size:19px;direction:ltr}
+.version{font-size:12px;color:var(--muted);margin-top:2px}
+.status{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 12px #77d6ad55}
+.hero{text-align:center;padding:24px 10px 18px}
+.eyebrow{color:var(--accent2);font-size:13px;letter-spacing:.4px}
+h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
+.hero p{color:var(--muted);max-width:610px;margin:0 auto;line-height:1.8;font-size:15px}
+.searchbox{max-width:800px;margin:28px auto 16px;background:#101e31;border:1px solid #334d6d;border-radius:18px;padding:10px;box-shadow:0 16px 50px #0003}
+.searchrow{display:flex;gap:9px}
+.searchrow input{min-width:0;flex:1;background:transparent;color:var(--text);border:0;outline:0;padding:13px 14px;font-size:17px}
+.searchrow input::placeholder{color:#7f93ad}
+.primary{border:0;background:linear-gradient(135deg,#a9d9ff,#66b2f5);color:#081626;border-radius:12px;padding:0 23px;font-weight:800}
+.controls{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:9px;padding:0 6px 2px}
+.mode-label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.mode-label select{background:#172a43;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:7px 10px;outline:0}
+.hint{font-size:12px;color:#8194ae}
+.stats{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin:18px 0 24px}
+.stat{border:1px solid #263d5b;background:#0e1c2e;border-radius:999px;padding:7px 13px;color:var(--muted);font-size:12px}
+.stat strong{color:var(--text);margin-inline-start:4px}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:26px 0 13px}
+.tabs{display:flex;gap:7px}
+.tab{border:1px solid var(--line);background:#101e31;color:var(--muted);padding:9px 14px;border-radius:10px;font-size:13px}
+.tab.active{background:#1a3552;border-color:#4d789f;color:#e7f4ff}
+.resultcount{font-size:12px;color:var(--muted)}
+.results{display:grid;gap:14px}
+.entry{border:1px solid var(--line);background:linear-gradient(145deg,#14243a,#101d30);border-radius:17px;padding:19px 20px;box-shadow:0 8px 24px #0002}
+.entryhead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.wordwrap{min-width:0}
+.word{direction:ltr;text-align:left;font-size:26px;line-height:1.25;font-weight:800;letter-spacing:.2px}
+.entrymeta{direction:ltr;text-align:left;color:var(--muted);font-size:12px;margin-top:5px}
+.iconbtn{background:transparent;border:1px solid #344c6c;color:#a9bfd8;border-radius:10px;padding:7px 10px;font-size:13px}
+.iconbtn.saved{border-color:#9b804b;color:#ffda93;background:#4b3a1a55}
+.sense{border-top:1px solid #2a4059;margin-top:16px;padding-top:14px}
+.sensehead{display:flex;align-items:center;gap:9px;margin-bottom:8px}
+.sensenumber{font-size:11px;color:#9db4cf;border:1px solid #385370;border-radius:99px;padding:3px 8px}
+.pos{font-size:11px;color:#9fcdf6}
+.definition{direction:ltr;text-align:left;font-size:15px;line-height:1.7;color:#e4edfa;margin:6px 0}
+.translations{display:flex;gap:7px;flex-wrap:wrap;margin:9px 0}
+.translation{background:#1b3853;border:1px solid #315777;color:#d4eaff;border-radius:9px;padding:5px 10px;font-size:14px}
+.sectionlabel{font-size:11px;color:#90a6c1;margin:13px 0 5px}
+.example{border-right:2px solid #4779a5;padding:7px 11px;margin:7px 0;background:#0e1b2d;border-radius:8px 0 0 8px}
+.example-en{direction:ltr;text-align:left;color:#e5efff;font-size:13px;line-height:1.6}
+.example-ar{color:#aebfd3;font-size:13px;margin-top:4px}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pill{font-size:11px;border:1px solid #334b69;border-radius:999px;color:#b8cce3;padding:4px 9px}
+.relation{border:0;background:transparent;color:#a8d4ff;text-decoration:underline;text-underline-offset:3px;padding:0;font-size:12px}
+.source-note{color:#7188a4;font-size:10px;margin-top:12px}
+.empty{border:1px dashed #304866;background:#0e1b2d;border-radius:16px;padding:30px 18px;text-align:center;color:var(--muted);line-height:1.8}
+.empty strong{display:block;color:#e2edfa;font-size:16px;margin-bottom:5px}
+.footer{text-align:center;color:#71849e;font-size:11px;margin-top:36px;line-height:1.8}
+@media(max-width:600px){.shell{padding:18px 13px 38px}.topline{margin-bottom:18px}.hero{padding:16px 6px}.searchbox{margin-top:20px}.searchrow input{font-size:15px;padding:12px 9px}.primary{padding:0 15px}.controls{align-items:flex-start;flex-direction:column}.toolbar{align-items:flex-start}.entry{padding:16px}.word{font-size:23px}.hint{display:none}}
+</style>
+</head>
+<body>
+<main class="shell">
+  <div class="topline">
+    <div class="brand"><div class="brandmark">O</div><div><div class="brandname">OpenLexicon</div><div class="version">OPEN DICTIONARY PROJECT · 0.2 DATA ENGINE</div></div></div>
+    <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">يتصل بقاعدة البيانات...</span></div>
+  </div>
+
+  <section class="hero">
+    <div class="eyebrow">قاموسك المفتوح للتعلّم والفهم</div>
+    <h1>الكلمة مش ترجمة واحدة</h1>
+    <p>افهم كل معنى في سياقه. اكتشف تعريفاته وترجماته وأمثلته ومرادفاته واستخداماته، من مكان واحد.</p>
+  </section>
+
+  <section class="searchbox" aria-label="بحث القاموس">
+    <div class="searchrow">
+      <input id="query" type="search" placeholder="اكتب كلمة إنجليزية أو معنى بالعربية..." autocomplete="off" spellcheck="false">
+      <button class="primary" id="searchButton">ابحث</button>
+    </div>
+    <div class="controls">
+      <label class="mode-label">طريقة البحث
+        <select id="mode">
+          <option value="contains">بحث داخل الكلمات والمعاني</option>
+          <option value="prefix">يبدأ بـ</option>
+          <option value="exact">مطابقة تامة</option>
+        </select>
+      </label>
+      <span class="hint">اضغط Enter للبحث · جرّب run أو efficient أو يدير</span>
+    </div>
+  </section>
+
+  <div class="stats" id="stats">
+    <span class="stat">الكلمات <strong>—</strong></span>
+    <span class="stat">المعاني <strong>—</strong></span>
+    <span class="stat">المصادر <strong>—</strong></span>
+  </div>
+
+  <div class="toolbar">
+    <div class="tabs">
+      <button class="tab active" id="allTab" type="button">كل النتائج</button>
+      <button class="tab" id="favoritesTab" type="button">★ المفضلة</button>
+    </div>
+    <div class="resultcount" id="resultCount"></div>
+  </div>
+
+  <section class="results" id="results" aria-live="polite">
+    <div class="empty"><strong>جارٍ تجهيز القاموس</strong>نحمّل الكلمات والمعاني من قاعدة البيانات المحلية.</div>
+  </section>
+
+  <footer class="footer">OpenLexicon مشروع مفتوح المصدر · يعمل محليًا دون خدمات خارجية<br>بيانات النسخة الحالية تجريبية وقيد مراجعة الترخيص، وليست قاموسًا شاملًا.</footer>
 </main>
 <script>
-let entries=[];
-const q=document.getElementById('q'),results=document.getElementById('results');
-function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function search(){const term=q.value.trim().toLowerCase();if(!term){results.innerHTML='<div class="empty">اكتب كلمة للبحث.</div>';return}
-const found=entries.filter(e=>e.word.toLowerCase().includes(term)||e.senses.some(s=>[s.definition,...s.arabic].join(' ').toLowerCase().includes(term)));
-if(!found.length){results.innerHTML='<div class="empty">لم نعثر على نتيجة في البيانات التجريبية.</div>';return}
-results.innerHTML=found.map(e=>'<article class="entry"><div class="word">'+esc(e.word)+'</div><div class="meta">'+esc(e.part_of_speech||'')+' · '+esc(e.pronunciation||'')+'</div>'+e.senses.map((s,i)=>'<section class="sense"><h3>المعنى '+(i+1)+'</h3><p class="en">'+esc(s.definition)+'</p><p>'+s.arabic.map(esc).join('، ')+'</p>'+(s.examples||[]).map(x=>'<p class="en">'+esc(x.en)+'</p><p>'+esc(x.ar)+'</p>').join('')+'<div>'+(s.synonyms||[]).map(x=>'<span class="tag">'+esc(x)+'</span>').join('')+'</div><div>'+(s.collocations||[]).map(x=>'<span class="tag">'+esc(x)+'</span>').join('')+'</div><div>'+(s.labels||[]).map(x=>'<span class="tag">'+esc(x)+'</span>').join('')+'</div></section>').join('')+'</article>').join('')}
-fetch('../data/entries.json').then(r=>r.json()).then(d=>{entries=d;}).catch(()=>{results.innerHTML='<div class="empty">تعذر تحميل ملف البيانات. شغّل المشروع عبر server.py.</div>'});
-document.getElementById('go').addEventListener('click',search);q.addEventListener('keydown',e=>{if(e.key==='Enter')search()});
-</script></body></html>
+(function () {
+  "use strict";
+  var queryInput = document.getElementById("query");
+  var modeInput = document.getElementById("mode");
+  var resultsNode = document.getElementById("results");
+  var countNode = document.getElementById("resultCount");
+  var statusNode = document.getElementById("statusText");
+  var dotNode = document.getElementById("statusDot");
+  var statsNode = document.getElementById("stats");
+  var allTab = document.getElementById("allTab");
+  var favoritesTab = document.getElementById("favoritesTab");
+  var currentResults = [];
+  var currentTab = "all";
+  var favorites = {};
+
+  try {
+    favorites = JSON.parse(localStorage.getItem("openlexicon:favorites") || "{}") || {};
+  } catch (ignore) {
+    favorites = {};
+  }
+
+  function escapeHtml(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (character) {
+      return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[character];
+    });
+  }
+
+  function api(url) {
+    return fetch(url, {headers: {"Accept": "application/json"}}).then(function (response) {
+      if (!response.ok) {
+        return response.json().then(function (body) {
+          throw new Error(body.error || "تعذر الاتصال بقاعدة البيانات");
+        });
+      }
+      return response.json();
+    });
+  }
+
+  function setStatus(online, message) {
+    statusNode.textContent = message;
+    dotNode.style.background = online ? "var(--ok)" : "#e58d8d";
+    dotNode.style.boxShadow = online ? "0 0 12px #77d6ad55" : "0 0 12px #e58d8d55";
+  }
+
+  function loadStats() {
+    return api("/api/health").then(function (data) {
+      statsNode.innerHTML =
+        '<span class="stat">الكلمات <strong>' + data.entries + '</strong></span>' +
+        '<span class="stat">المعاني <strong>' + data.senses + '</strong></span>' +
+        '<span class="stat">المصادر <strong>' + data.sources + '</strong></span>';
+      setStatus(true, "قاعدة البيانات متصلة");
+    }).catch(function (error) {
+      setStatus(false, "قاعدة البيانات غير متاحة");
+      showMessage("تعذر تشغيل القاموس", error.message + " — شغّل server.py بدل فتح ملف HTML مباشرة.");
+    });
+  }
+
+  function renderRelationGroup(relations, type, title) {
+    var items = relations.filter(function (item) { return item.relation_type === type; });
+    if (!items.length) return "";
+    return '<div class="sectionlabel">' + title + '</div><div class="pills">' +
+      items.map(function (item) {
+        return '<button type="button" class="relation" data-search-word="' + escapeHtml(item.target_lemma) + '">' +
+          escapeHtml(item.target_lemma) + '</button>';
+      }).join(" · ") + '</div>';
+  }
+
+  function renderSense(sense) {
+    var translations = sense.translations.filter(function (item) { return item.language_code === "ar"; });
+    var examples = sense.examples.map(function (example) {
+      return '<div class="example"><div class="example-en">' + escapeHtml(example.sentence) +
+        '</div>' + (example.translated_sentence ? '<div class="example-ar">' + escapeHtml(example.translated_sentence) + '</div>' : '') +
+        '</div>';
+    }).join("");
+    var collocations = sense.collocations.map(function (item) {
+      return '<span class="pill">' + escapeHtml(item.phrase) + '</span>';
+    }).join("");
+    var tags = sense.tags.map(function (item) {
+      return '<span class="pill">' + escapeHtml(item.tag_value) + '</span>';
+    }).join("");
+    var source = sense.source ? sense.source.name + " · " + sense.source.license_status : "مصدر غير محدد";
+    return '<section class="sense">' +
+      '<div class="sensehead"><span class="sensenumber">المعنى ' + sense.number + '</span>' +
+      '<span class="pos">' + escapeHtml(sense.part_of_speech) + '</span></div>' +
+      '<p class="definition">' + escapeHtml(sense.definition) + '</p>' +
+      '<div class="translations">' + (translations.length ? translations.map(function (item) {
+        return '<span class="translation">' + escapeHtml(item.text) + '</span>';
+      }).join("") : '<span class="pill">لا توجد ترجمة عربية مسجلة</span>') + '</div>' +
+      (examples ? '<div class="sectionlabel">أمثلة الاستخدام</div>' + examples : '') +
+      renderRelationGroup(sense.relations, "synonym", "مرادفات مرتبطة بهذا المعنى") +
+      renderRelationGroup(sense.relations, "antonym", "أضداد") +
+      (collocations ? '<div class="sectionlabel">تعبيرات وكلمات مصاحبة</div><div class="pills">' + collocations + '</div>' : '') +
+      (tags ? '<div class="sectionlabel">مجالات واستعمالات</div><div class="pills">' + tags + '</div>' : '') +
+      '<div class="source-note">المصدر: ' + escapeHtml(source) + '</div>' +
+      '</section>';
+  }
+
+  function renderEntry(entry) {
+    var favorite = !!favorites[entry.entry_id];
+    var pronunciation = entry.pronunciations.map(function (item) {
+      return item.ipa + (item.variety && item.variety !== "unspecified" ? " · " + item.variety : "");
+    }).join(" | ");
+    return '<article class="entry"><div class="entryhead"><div class="wordwrap">' +
+      '<div class="word">' + escapeHtml(entry.word) + '</div>' +
+      '<div class="entrymeta">' + escapeHtml(entry.part_of_speech || "") +
+      (pronunciation ? ' · ' + escapeHtml(pronunciation) : '') + '</div></div>' +
+      '<button type="button" class="iconbtn ' + (favorite ? 'saved' : '') +
+      '" data-favorite="' + escapeHtml(entry.entry_id) + '" aria-pressed="' + favorite + '">' +
+      (favorite ? "★ محفوظة" : "☆ حفظ") + '</button></div>' +
+      entry.senses.map(renderSense).join("") + '</article>';
+  }
+
+  function showMessage(title, text) {
+    resultsNode.innerHTML = '<div class="empty"><strong>' + escapeHtml(title) + '</strong>' +
+      escapeHtml(text || "") + '</div>';
+    countNode.textContent = "";
+  }
+
+  function renderResults() {
+    var items = currentResults;
+    if (currentTab === "favorites") {
+      items = items.filter(function (entry) { return !!favorites[entry.entry_id]; });
+    }
+    if (!items.length) {
+      showMessage(currentTab === "favorites" ? "لا توجد كلمات محفوظة في النتائج الحالية" : "لا توجد نتائج", 
+        currentTab === "favorites" ? "ابحث عن كلمة ثم اضغط ☆ حفظ لإضافتها إلى المفضلة." : "جرّب كلمة أخرى أو غيّر طريقة البحث.");
+      return;
+    }
+    resultsNode.innerHTML = items.map(renderEntry).join("");
+    countNode.textContent = items.length + " نتيجة معروضة";
+  }
+
+  function performSearch() {
+    var value = queryInput.value.trim();
+    resultsNode.innerHTML = '<div class="empty"><strong>جارٍ البحث</strong>نفحص الكلمات والمعاني...</div>';
+    var url = "/api/search?q=" + encodeURIComponent(value) +
+      "&mode=" + encodeURIComponent(modeInput.value) + "&limit=50";
+    api(url).then(function (data) {
+      currentResults = data.results || [];
+      renderResults();
+      countNode.textContent = currentTab === "all" ?
+        (data.total + " نتيجة") : countNode.textContent;
+    }).catch(function (error) {
+      showMessage("تعذر تنفيذ البحث", error.message);
+    });
+  }
+
+  function saveFavorites() {
+    try { localStorage.setItem("openlexicon:favorites", JSON.stringify(favorites)); }
+    catch (ignore) {}
+  }
+
+  document.getElementById("searchButton").addEventListener("click", performSearch);
+  queryInput.addEventListener("keydown", function (event) {
+    if (event.key === "Enter") performSearch();
+  });
+  modeInput.addEventListener("change", performSearch);
+
+  allTab.addEventListener("click", function () {
+    currentTab = "all";
+    allTab.classList.add("active");
+    favoritesTab.classList.remove("active");
+    renderResults();
+  });
+  favoritesTab.addEventListener("click", function () {
+    currentTab = "favorites";
+    favoritesTab.classList.add("active");
+    allTab.classList.remove("active");
+    renderResults();
+  });
+
+  resultsNode.addEventListener("click", function (event) {
+    var favoriteButton = event.target.closest("[data-favorite]");
+    if (favoriteButton) {
+      var id = favoriteButton.getAttribute("data-favorite");
+      if (favorites[id]) delete favorites[id]; else favorites[id] = true;
+      saveFavorites();
+      renderResults();
+      return;
+    }
+    var wordButton = event.target.closest("[data-search-word]");
+    if (wordButton) {
+      queryInput.value = wordButton.getAttribute("data-search-word");
+      currentTab = "all";
+      allTab.classList.add("active");
+      favoritesTab.classList.remove("active");
+      performSearch();
+    }
+  });
+
+  loadStats().then(function () {
+    performSearch();
+  });
+}());
+</script>
+</body>
+</html>

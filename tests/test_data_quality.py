@@ -110,7 +110,7 @@ class SqliteQualityValidationTests(unittest.TestCase):
             self.input_path, self.manifest_path, schema_path, self.database_path)
         migrate_database(self.database_path)
 
-    def test_accepts_valid_schema_v7_database(self):
+    def test_accepts_valid_schema_v8_database(self):
         report = validate_database(self.database_path)
         self.assertTrue(report["valid"], report["errors"])
         self.assertEqual(report["schema_version"], 8)

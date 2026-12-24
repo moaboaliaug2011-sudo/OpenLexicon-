@@ -72,7 +72,7 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
 <body>
 <main class="shell">
   <div class="topline">
-    <div class="brand"><div class="brandmark">O</div><div><div class="brandname">OpenLexicon</div><div class="version">OPEN DICTIONARY PROJECT · 0.3 DATA ENGINE</div></div></div>
+    <div class="brand"><div class="brandmark">O</div><div><div class="brandname">OpenLexicon</div><div class="version">OPEN DICTIONARY PROJECT · 0.4 DATA ENGINE</div></div></div>
     <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">يتصل بقاعدة البيانات...</span></div>
   </div>
 
@@ -239,7 +239,13 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
           escapeHtml(item.target_lemma) + '">' + escapeHtml(item.target_lemma) + '</button>' :
           '<span class="pill">' + escapeHtml(targetText) + '</span>');
     }).join("");
-    var source = sense.source ? sense.source.name + " · " + sense.source.license_status : "مصدر غير محدد";
+    var source = "مصدر غير محدد";
+    if (sense.source) {
+      var licenseState = sense.source.license_status === "approved" ? "الترخيص معتمد" : "الترخيص قيد المراجعة";
+      var contentState = sense.source.content_review_status === "approved" ? "المحتوى مراجع" :
+        (sense.source.content_review_status === "needs_review" ? "المحتوى قيد المراجعة" : "حالة المحتوى غير معروفة");
+      source = sense.source.name + " · " + licenseState + " · " + contentState;
+    }
     return '<section class="sense">' +
       '<div class="sensehead"><span class="sensenumber">المعنى ' + sense.number + '</span>' +
       '<span class="pos">' + escapeHtml(sense.part_of_speech) + '</span></div>' +

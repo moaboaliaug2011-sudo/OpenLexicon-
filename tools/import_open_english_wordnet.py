@@ -616,15 +616,15 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                                 (stage_key, "sense", external_sense_id, example_ordinal,
                                  text_value, language_attribute(example, language)))
 
-            # Commit only after the complete lexical entry, including all forms,
-            # senses, and pending examples, has been staged.
-            if entries_this_run and entries_this_run % int(commit_every) == 0:
-                save_import_checkpoint(
-                    connection, IMPORTER_NAME, source_id,
-                    manifest["dataset_version"], "wordnet-lexical-entries",
-                    input_signature, entry_ordinal, entry_seen,
-                    batch_id=batch_id, state=lexical_state_payload(False))
-                connection.commit()
+                # Commit only after the complete lexical entry, including all forms,
+                # senses, and pending examples, has been staged.
+                if entries_this_run and entries_this_run % int(commit_every) == 0:
+                    save_import_checkpoint(
+                        connection, IMPORTER_NAME, source_id,
+                        manifest["dataset_version"], "wordnet-lexical-entries",
+                        input_signature, entry_ordinal, entry_seen,
+                        batch_id=batch_id, state=lexical_state_payload(False))
+                    connection.commit()
 
         lexical_complete = not stop_after_limit if not lexical_complete else True
         save_import_checkpoint(
@@ -634,8 +634,6 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             batch_id=batch_id, state=lexical_state_payload(lexical_complete))
         connection.commit()
 
-        # Pass 2: synsets and semantic relations. Durable staging allows this
-        # pass to be replayed safely without repeating the completed lexical pass.
         # Pass 2: synsets and semantic relations. When the lexical pass is complete,
         # each committed chunk has a source-record cursor so an interrupted multi-GB
         # XML scan resumes without replaying already committed synsets.

@@ -294,6 +294,10 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
                     if ("gnu general public license" not in license_text or
                             not ("version 2" in license_text or "ver. 2" in license_text)):
                         raise ValueError("The TEI header does not contain the expected GPL v2-or-later statement.")
+                    header_license_url = stats["header"].get("license_url")
+                    if (manifest.get("license_url") and header_license_url and
+                            manifest["license_url"] != header_license_url):
+                        raise ValueError("The TEI license URL does not match the source manifest.")
                     expected_title = manifest.get("expected_title")
                     if expected_title and stats["header"]["title"] != expected_title:
                         raise ValueError("Unexpected TEI title; it does not match the manifest.")

@@ -19,8 +19,16 @@ from urllib.parse import quote
 
 try:
     from tools.import_reporting import build_import_report, persist_import_report, write_import_report
+    from tools.import_checkpoints import (
+        input_file_signature, load_import_checkpoint,
+        save_import_checkpoint, clear_import_checkpoint
+    )
 except ImportError:
     from import_reporting import build_import_report, persist_import_report, write_import_report
+    from import_checkpoints import (
+        input_file_signature, load_import_checkpoint,
+        save_import_checkpoint, clear_import_checkpoint
+    )
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DATABASE = os.path.join(ROOT, "data", "openlexicon.sqlite")
@@ -478,7 +486,7 @@ def insert_etymologies(connection, source_id, entry_id, external_record_id,
 def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
                         manifest_path=DEFAULT_MANIFEST, max_records=None,
                         require_arabic=False, report_path=None,
-                        commit_every=500):
+                        commit_every=500, restart=False):
     """Import English headword records from a Kaikki/Wiktextract JSONL snapshot."""
     if not os.path.isfile(input_path):
         raise IOError("Kaikki JSONL input file does not exist: " + input_path)
@@ -503,6 +511,11 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
         connection.execute("PRAGMA foreign_keys = ON")
         ensure_source(connection, manifest)
         source_id = manifest["source_id"]
+        input_signature = input_file_signature(input_path)
+        checkpoint = load_import_checkpoint(
+            connection, IMPORTER_NAME, source_id, manifest["dataset_version"],
+            "jsonl-records", input_signature, restart=restart)
+        resume_after_line = int(checkpoint["cursor_value"]) if checkpoint else 0
         started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
         batch_id = "batch-" + uuid.uuid4().hex
         connection.execute(
@@ -511,7 +524,8 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
             "started_at,status,input_name,notes) VALUES (?,?,?,?,?,?,?,?,?)",
             (batch_id, source_id, manifest["dataset_version"], IMPORTER_NAME,
              IMPORTER_VERSION, started_at, "running", os.path.basename(input_path),
-             "Selective English-only JSONL import; Arabic translations and other language data only."))
+             "Selective English-only JSONL import; Arabic translations and other language data only. "
+             "Resume cursor: line {0}.".format(resume_after_line)))
         connection.commit()
 
         stats = {
@@ -533,9 +547,13 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
             "errors": []
         }
         source_record_count = 0
+        last_line_number = resume_after_line
         try:
             with open_jsonl(input_path) as handle:
                 for line_number, line in enumerate(handle, 1):
+                    if line_number <= resume_after_line:
+                        continue
+                    last_line_number = line_number
                     if not line.strip():
                         continue
                     stats["records_seen"] += 1
@@ -706,14 +724,30 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
                     source_record_count += 1
 
                     if source_record_count % int(commit_every) == 0:
+                        save_import_checkpoint(
+                            connection, IMPORTER_NAME, source_id,
+                            manifest["dataset_version"], "jsonl-records",
+                            input_signature, line_number, line_number,
+                            batch_id=batch_id,
+                            state={"line_number": line_number})
                         connection.commit()
                     if max_records is not None and source_record_count >= int(max_records):
                         break
 
-            connection.commit()
             completed_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
             status = ("completed_partial" if max_records is not None and
                       stats["records_processed"] >= int(max_records) else "completed")
+            if status == "completed_partial":
+                save_import_checkpoint(
+                    connection, IMPORTER_NAME, source_id,
+                    manifest["dataset_version"], "jsonl-records",
+                    input_signature, last_line_number, last_line_number,
+                    batch_id=batch_id,
+                    state={"line_number": last_line_number})
+            else:
+                clear_import_checkpoint(
+                    connection, IMPORTER_NAME, source_id,
+                    manifest["dataset_version"], "jsonl-records")
             connection.execute(
                 "UPDATE import_batches SET completed_at=?,status=?,records_seen=?,"
                 "records_inserted=?,records_skipped=?,error_count=?,notes=? WHERE batch_id=?",
@@ -799,6 +833,7 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
         stats["source_id"] = source_id
         stats["dataset_version"] = manifest["dataset_version"]
         stats["importer_version"] = IMPORTER_VERSION
+        stats["resumed_from_line"] = resume_after_line
         write_import_report(report_path, normalized_report)
         return stats
     finally:
@@ -816,12 +851,14 @@ def main(argv=None):
     parser.add_argument("--require-arabic", action="store_true",
                         help="Keep only English records with at least one Arabic translation")
     parser.add_argument("--commit-every", type=int, default=500)
+    parser.add_argument("--restart", action="store_true",
+                        help="Discard the saved cursor and restart scanning from the beginning")
     parser.add_argument("--report", default=None, help="Optional path for a JSON import report")
     args = parser.parse_args(argv)
     try:
         result = import_kaikki_jsonl(
             args.input, args.database, args.manifest, args.max_records,
-            args.require_arabic, args.report, args.commit_every)
+            args.require_arabic, args.report, args.commit_every, args.restart)
     except (IOError, OSError, ValueError, KeyError, sqlite3.Error, RuntimeError) as exc:
         print("Kaikki import failed: {0}".format(exc), file=sys.stderr)
         return 1

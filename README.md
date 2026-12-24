@@ -37,6 +37,7 @@ Then open http://127.0.0.1:8000/app/.
 - GET /api/health: database status and entry/sense/source counts.
 - GET /api/search?q=run&mode=contains&limit=30: searches headwords, Arabic translations, and definitions.
 - GET /api/entry?id=en-run: fetches a saved entry by its local ID.
+- GET /api/import-reports?limit=20: read-only history of recent import batches, including normalized counts and sampled issues (limit 1–100).
 - Search modes: exact, prefix, and contains.
 - Maximum search result limit: 50.
 
@@ -130,6 +131,7 @@ Remove `--max-entries 1000` to complete that direction. The Arabic-English sourc
 - Sense-specific synonyms, antonyms, collocations, and usage labels.
 - Local favorites stored in the browser and independently retrievable.
 - Responsive interface.
+- Local import-history screen for reviewing past importer runs, counters, and bounded issue samples.
 - Local SQLite API, with no remote dependencies.
 
 ## Data and licensing

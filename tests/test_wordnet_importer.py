@@ -8,7 +8,7 @@ import unittest
 
 from tools.import_to_sqlite import import_dataset
 from tools.migrate_v03 import migrate_database
-from tools.import_open_english_wordnet import import_wordnet_lmf
+from tools.import_open_english_wordnet import import_wordnet_lmf, get_or_create_entry
 from server import get_entry_by_id
 
 
@@ -160,6 +160,33 @@ class OpenEnglishWordNetImporterTests(unittest.TestCase):
         self.assertEqual(db.execute(
             "SELECT COUNT(*) FROM senses WHERE source_id='open-english-wordnet-2026-test'"
         ).fetchone()[0], 4)
+        db.close()
+
+    def test_same_source_homographs_keep_distinct_external_ids(self):
+        # Register the source first, then simulate two upstream records that
+        # share a lemma and part of speech but have different lexical IDs.
+        import_wordnet_lmf(self.input_xml, self.database, self.manifest_path)
+        source_id = "open-english-wordnet-2026-test"
+        db = sqlite3.connect(self.database)
+        first_id, first_created = get_or_create_entry(
+            db, source_id, "en", "bank", "noun", "test-bank-n-1")
+        second_id, second_created = get_or_create_entry(
+            db, source_id, "en", "bank", "noun", "test-bank-n-2")
+        first_again_id, first_again_created = get_or_create_entry(
+            db, source_id, "en", "bank", "noun", "test-bank-n-1")
+
+        self.assertTrue(first_created)
+        self.assertTrue(second_created)
+        self.assertFalse(first_again_created)
+        self.assertNotEqual(first_id, second_id)
+        self.assertEqual(first_id, first_again_id)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM entries WHERE entry_id IN (?,?)",
+            (first_id, second_id)).fetchone()[0], 2)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM entry_sources WHERE source_id=? "
+            "AND source_record_id IN ('test-bank-n-1','test-bank-n-2')",
+            (source_id,)).fetchone()[0], 2)
         db.close()
 
     def tearDown(self):

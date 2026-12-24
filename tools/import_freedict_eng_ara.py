@@ -45,6 +45,20 @@ def normalize(value):
     return " ".join((value or "").casefold().split())
 
 
+def git_blob_sha(path):
+    """Calculate the Git SHA-1 blob object ID without reading the whole file at once."""
+    size = os.path.getsize(path)
+    digest = hashlib.sha1()
+    digest.update(("blob {0}".format(size)).encode("ascii") + b"\\0")
+    with open(path, "rb") as handle:
+        while True:
+            chunk = handle.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def element_text(element):
     return clean_text("".join(element.itertext()))
 
@@ -226,6 +240,12 @@ def import_freedict(input_path, database_path=DEFAULT_DATABASE,
     migrate_database(database_path)
     with open(manifest_path, "r", encoding="utf-8") as handle:
         manifest = json.load(handle)
+    expected_blob_sha = manifest.get("source_file_git_blob_sha")
+    if expected_blob_sha:
+        actual_blob_sha = git_blob_sha(input_path)
+        if actual_blob_sha != expected_blob_sha:
+            raise ValueError(
+                "FreeDict TEI file does not match the pinned source blob in the manifest.")
 
     connection = sqlite3.connect(database_path)
     try:

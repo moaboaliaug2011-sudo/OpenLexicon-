@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — v0.5 offline database performance
+- Added schema migration 005 with indexes for entry forms, pronunciations, translations, examples, relations, collocations, synset membership, and import batches.
+- Added temporary staging indexes to keep the two-pass WordNet XML importer memory-bounded and avoid repeated full scans.
+
 ## Unreleased — v0.4 Open English WordNet adapter
 - Added a two-pass streaming importer for the core Open English WordNet 2026 GWN-LMF XML release.
 - Added source manifest and upstream attribution/license notice, including the Princeton WordNet 3.1 notice.

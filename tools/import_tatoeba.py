@@ -18,6 +18,11 @@ import unicodedata
 import uuid
 from contextlib import contextmanager
 
+try:
+    from tools.import_reporting import build_import_report, persist_import_report, write_import_report
+except ImportError:
+    from import_reporting import build_import_report, persist_import_report, write_import_report
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
 if TOOLS_DIR not in sys.path:
@@ -159,7 +164,7 @@ def record_pair_provenance(connection, source_id, pair_id, english_id,
 
 
 def import_tatoeba(sentences_path, links_path, database_path=DEFAULT_DATABASE,
-                    manifest_path=DEFAULT_MANIFEST, max_pairs=None):
+                    manifest_path=DEFAULT_MANIFEST, max_pairs=None, report_path=None):
     """Import only linked English/Arabic sentences, keeping contributor attribution."""
     if not os.path.isfile(database_path):
         raise IOError("OpenLexicon database does not exist; build it first.")
@@ -323,7 +328,49 @@ def import_tatoeba(sentences_path, links_path, database_path=DEFAULT_DATABASE,
              links_seen, pairs_inserted, links_skipped + duplicates,
              os.path.basename(sentences_path) + " + " + os.path.basename(links_path),
              "Tatoeba English-Arabic linked sentence pairs; item-level usernames and IDs retained."))
+        issue_samples = []
+        if links_skipped:
+            issue_samples.append({
+                "severity": "warning",
+                "issue_code": "tatoeba_links_skipped",
+                "message": "{0} link row(s) could not be matched to valid English-Arabic sentences.".format(links_skipped)
+            })
+        if duplicates:
+            issue_samples.append({
+                "severity": "info",
+                "issue_code": "tatoeba_duplicate_pairs",
+                "message": "{0} pair(s) already existed and were not inserted again.".format(duplicates)
+            })
+        normalized_report = build_import_report(
+            IMPORTER_NAME, IMPORTER_VERSION, source_id, manifest["dataset_version"],
+            batch_id, status, started_at, completed_at,
+            [sentences_path, links_path],
+            counts={
+                "records_seen": links_seen,
+                "records_processed": max(0, links_seen - links_skipped),
+                "records_inserted": pairs_inserted,
+                "records_skipped": links_skipped,
+                "records_invalid": None,
+                "records_duplicate": duplicates,
+                "records_unresolved": None
+            },
+            metrics={
+                "sentences_seen": sentences_seen,
+                "sentences_staged": staged_sentences,
+                "links_seen": links_seen,
+                "pairs_inserted": pairs_inserted,
+                "links_skipped": links_skipped,
+                "duplicates": duplicates,
+                "maximum_pairs": max_pairs
+            },
+            issues=issue_samples,
+            metadata={
+                "language_en": language_en,
+                "language_ar": language_ar
+            })
+        persist_import_report(connection, normalized_report)
         connection.commit()
+        write_import_report(report_path, normalized_report)
         return {
             "batch_id": batch_id,
             "status": status,
@@ -334,8 +381,54 @@ def import_tatoeba(sentences_path, links_path, database_path=DEFAULT_DATABASE,
             "links_skipped": links_skipped,
             "duplicates": duplicates
         }
-    except Exception:
+    except Exception as exc:
         connection.rollback()
+        failed_at = datetime.datetime.now(datetime.timezone.utc).replace(
+            microsecond=0).isoformat()
+        try:
+            ensure_source(connection, manifest)
+            connection.execute(
+                "INSERT OR IGNORE INTO import_batches "
+                "(batch_id,source_id,dataset_version,importer_name,importer_version,"
+                "started_at,completed_at,status,records_seen,records_inserted,records_skipped,"
+                "error_count,input_name,notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (batch_id, source_id, manifest["dataset_version"], IMPORTER_NAME,
+                 IMPORTER_VERSION, started_at, failed_at, "failed", links_seen,
+                 pairs_inserted, links_skipped + duplicates, 1,
+                 os.path.basename(sentences_path) + " + " + os.path.basename(links_path),
+                 str(exc)[:1000]))
+            failed_report = build_import_report(
+                IMPORTER_NAME, IMPORTER_VERSION, source_id, manifest["dataset_version"],
+                batch_id, "failed", started_at, failed_at,
+                [sentences_path, links_path],
+                counts={
+                    "records_seen": links_seen,
+                    "records_processed": max(0, links_seen - links_skipped),
+                    "records_inserted": pairs_inserted,
+                    "records_skipped": links_skipped,
+                    "records_invalid": None,
+                    "records_duplicate": duplicates,
+                    "records_unresolved": None
+                },
+                metrics={
+                    "sentences_seen": sentences_seen,
+                    "sentences_staged": staged_sentences,
+                    "links_seen": links_seen,
+                    "pairs_inserted": pairs_inserted,
+                    "links_skipped": links_skipped,
+                    "duplicates": duplicates,
+                    "maximum_pairs": max_pairs
+                },
+                issues=[{
+                    "issue_code": "tatoeba_import_failed",
+                    "message": str(exc)
+                }],
+                error=str(exc))
+            persist_import_report(connection, failed_report)
+            connection.commit()
+            write_import_report(report_path, failed_report)
+        except Exception:
+            connection.rollback()
         raise
     finally:
         connection.close()
@@ -352,10 +445,13 @@ def main(argv=None):
     parser.add_argument("--manifest", default=DEFAULT_MANIFEST)
     parser.add_argument("--max-pairs", type=int, default=None,
                         help="Import a small trial; rerun without this limit to complete.")
+    parser.add_argument("--report", default=None,
+                        help="Optional path for a normalized JSON import report.")
     args = parser.parse_args(argv)
     try:
         result = import_tatoeba(
-            args.sentences, args.links, args.database, args.manifest, args.max_pairs)
+            args.sentences, args.links, args.database, args.manifest,
+            args.max_pairs, args.report)
     except (IOError, OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
         print("Tatoeba import failed: {0}".format(exc), file=sys.stderr)
         return 1

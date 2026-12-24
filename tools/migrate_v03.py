@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply OpenLexicon SQLite migrations through schema v4 (Python 3.8+)."""
+"""Apply OpenLexicon SQLite migrations through schema v5 (Python 3.8+)."""
 from __future__ import print_function
 
 import argparse
@@ -43,7 +43,7 @@ def migrate_database(database_path=DEFAULT_DATABASE,
                      migration_v3_path=DEFAULT_MIGRATION_V3,
                      migration_v4_path=DEFAULT_MIGRATION_V4,
                      migration_v5_path=DEFAULT_MIGRATION_V5):
-    """Upgrade v0.2/v0.3 databases in order without deleting lexical content."""
+    """Upgrade older OpenLexicon databases in order without deleting lexical content."""
     if not os.path.isfile(database_path):
         raise IOError("Database does not exist: {0}".format(database_path))
 

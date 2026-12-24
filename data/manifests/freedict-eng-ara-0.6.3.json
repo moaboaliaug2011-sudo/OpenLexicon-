@@ -1,0 +1,18 @@
+{
+  "source_id": "freedict-eng-ara-0.6.3",
+  "name": "FreeDict English-Arabic (Arabeyes wordlist)",
+  "source_url": "https://github.com/freedict/fd-dictionaries/tree/e49c9b59a4961eec5c7dc335230f73cce5e20100/eng-ara",
+  "download_url": "https://raw.githubusercontent.com/freedict/fd-dictionaries/e49c9b59a4961eec5c7dc335230f73cce5e20100/eng-ara/eng-ara.tei",
+  "dataset_version": "0.6.3 (TEI revision 2017-11-29; repository commit 2017-12-07)",
+  "edition": "0.6.3",
+  "source_commit": "e49c9b59a4961eec5c7dc335230f73cce5e20100",
+  "source_file_git_blob_sha": "bc4950149d1de1709a68ea746b95a4729b2beaac",
+  "expected_entries": 87424,
+  "expected_senses": 89028,
+  "retrieved_at": null,
+  "license_id": "GPL-2.0-or-later",
+  "license_url": "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html",
+  "attribution_text": "FreeDict English-Arabic dictionary, edition 0.6.3. The TEI header credits Arabeyes.org and various authors. Retain the upstream AUTHORS file and COPYING license text. Listed contributors include Ahmad Al-Rashedaan, Ossama Khayat, Munzir Obeid, and Nadim Shaikli. FreeDict maintainers and contributors also appear in the source revision history.",
+  "license_status": "pending_review",
+  "notes": "The pinned upstream TEI file declares 87,424 headwords, edition 0.6.3, and GNU GPL version 2.0 or any later version. The source file has one orthographic form per headword and 89,028 translation-only senses in the inspected revision. It does not supply English definitions or part-of-speech labels in the entry body. Treat output as a separate GPL-2.0-or-later data pack; do not merge it into a differently licensed pack or redistribute it until the legal packaging review is complete. Upstream file is old: the recorded TEI change is 2017-11-29 and repository commit is 2017-12-07."
+}

@@ -1,10 +1,12 @@
 # Changelog
 
 ## Unreleased
-- Added schema migration 009 with durable import checkpoints.
-- Added automatic resume-after-interruption for chunk-committing Kaikki JSONL and FreeDict TEI imports, with explicit `--restart` support.
-- Checkpoints are saved atomically with imported records; changed input identities are rejected instead of mixing dataset revisions.
-- WordNet and Tatoeba checkpoint integration remains planned.
+- Added schema migration 010 with durable staging tables for multi-phase WordNet and Tatoeba imports.
+- Added WordNet lexical-entry checkpoints saved only after a complete entry, plus a separate synset-phase completion marker. An interrupted synset phase can be replayed without repeating the completed lexical pass.
+- Added independent Tatoeba sentence-file and links-file checkpoints, preserving staged sentences between partial runs.
+- Added `--commit-every` and `--restart` controls to the WordNet and Tatoeba importers.
+- Extended database validation and tests for schema v10 and durable multi-source staging.
+- Kaikki and FreeDict continue to resume from their committed JSONL-line and TEI-entry cursors.
 
 ## Unreleased — import report history
 - Added schema migration 008 with persistent normalized import-batch reports and bounded issue samples.

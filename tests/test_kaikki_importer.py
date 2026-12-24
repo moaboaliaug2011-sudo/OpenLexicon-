@@ -212,6 +212,16 @@ class KaikkiImporterTests(unittest.TestCase):
             "SELECT status,records_inserted FROM import_batches "
             "WHERE source_id='kaikki-test-2026'").fetchone()
         self.assertEqual(batch, ("completed_partial", 1))
+        stored = db.execute(
+            "SELECT r.report_json FROM import_batch_reports r "
+            "JOIN import_batches b ON b.batch_id=r.batch_id "
+            "WHERE b.source_id='kaikki-test-2026'").fetchone()
+        self.assertIsNotNone(stored)
+        report = json.loads(stored[0])
+        self.assertEqual(report["report_version"], 1)
+        self.assertEqual(report["batch"]["status"], "completed_partial")
+        self.assertEqual(report["counts"]["records_processed"], 1)
+        self.assertEqual(report["metrics"]["require_arabic"], False)
         db.close()
 
     def tearDown(self):

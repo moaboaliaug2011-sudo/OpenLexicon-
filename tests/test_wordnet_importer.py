@@ -113,6 +113,16 @@ class OpenEnglishWordNetImporterTests(unittest.TestCase):
             "SELECT COUNT(*) FROM relations WHERE relation_type='synonym' AND target_lemma='jog'"
         ).fetchone()[0], 1)
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+        stored = db.execute(
+            "SELECT r.report_json FROM import_batch_reports r "
+            "JOIN import_batches b ON b.batch_id=r.batch_id "
+            "WHERE b.source_id='open-english-wordnet-2026-test' "
+            "ORDER BY b.started_at DESC LIMIT 1").fetchone()
+        self.assertIsNotNone(stored)
+        report = json.loads(stored[0])
+        self.assertEqual(report["report_version"], 1)
+        self.assertEqual(report["batch"]["status"], "completed")
+        self.assertIn("skipped_by_reason", report["metrics"])
         db.close()
 
         payload = get_entry_by_id(self.database, run_id)

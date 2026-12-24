@@ -37,7 +37,7 @@ def check_text_fields(record, path, fields, errors):
 
 def check_optional_review(record, path, errors):
     state = record.get("review_status")
-    if state is not None and state not in REVIEW_STATES:
+    if state is not None and (not isinstance(state, str) or state not in REVIEW_STATES):
         errors.append(path + ".review_status is not a supported review state")
 
 

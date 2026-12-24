@@ -72,7 +72,7 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
 <body>
 <main class="shell">
   <div class="topline">
-    <div class="brand"><div class="brandmark">O</div><div><div class="brandname">OpenLexicon</div><div class="version">OPEN DICTIONARY PROJECT · 0.4 DATA ENGINE</div></div></div>
+    <div class="brand"><div class="brandmark">O</div><div><div class="brandname">OpenLexicon</div><div class="version">OPEN DICTIONARY PROJECT · 0.6 DATA ENGINE · SCHEMA 7</div></div></div>
     <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">يتصل بقاعدة البيانات...</span></div>
   </div>
 
@@ -84,7 +84,7 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
 
   <section class="searchbox" aria-label="بحث القاموس">
     <div class="searchrow">
-      <input id="query" type="search" placeholder="اكتب كلمة إنجليزية أو معنى بالعربية..." autocomplete="off" spellcheck="false">
+      <input id="query" type="search" placeholder="اكتب كلمة إنجليزية أو عربية..." autocomplete="off" spellcheck="false">
       <button class="primary" id="searchButton">ابحث</button>
     </div>
     <div class="controls">
@@ -279,7 +279,7 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
         return '<span class="translation" lang="' + escapeHtml(item.language_code) + '">' +
           '<span class="translation-language">' + escapeHtml(languageLabel(item.language_code)) + '</span>' +
           escapeHtml(item.text) + '</span>';
-      }).join("") : '<span class="pill">لا توجد ترجمة عربية مسجلة</span>') + '</div>' +
+      }).join("") : '<span class="pill">لا توجد ترجمة مسجلة لهذا المعنى</span>') + '</div>' +
       (examples ? '<div class="sectionlabel">أمثلة الاستخدام</div>' + examples : '') +
       renderRelationGroup(sense.relations, "synonym", "مرادفات مرتبطة بهذا المعنى") +
       renderRelationGroup(sense.relations, "antonym", "أضداد") +

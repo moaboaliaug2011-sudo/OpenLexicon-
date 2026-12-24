@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from tools.import_to_sqlite import import_dataset
-from tools.import_freedict_eng_ara import import_freedict
+from tools.import_freedict_eng_ara import import_freedict, git_blob_sha
 from server import search_database, get_entry_by_id
 
 
@@ -72,6 +72,11 @@ class FreeDictImporterTests(unittest.TestCase):
 </TEI>'''
         with open(self.tei, "w", encoding="utf-8") as handle:
             handle.write(xml)
+        with open(self.manifest, "r", encoding="utf-8") as handle:
+            manifest_data = json.load(handle)
+        manifest_data["source_file_git_blob_sha"] = git_blob_sha(self.tei)
+        with open(self.manifest, "w", encoding="utf-8") as handle:
+            json.dump(manifest_data, handle)
 
     def test_import_preserves_each_sense_translation_without_inventing_definitions_or_pos(self):
         stats = import_freedict(self.tei, self.database, self.manifest)
@@ -117,6 +122,17 @@ class FreeDictImporterTests(unittest.TestCase):
         self.assertEqual(db.execute("SELECT COUNT(*) FROM entries WHERE source_id='freedict-test-0.6.3'").fetchone()[0], 3)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM translations t JOIN senses s ON s.sense_id=t.sense_id JOIN entries e ON e.entry_id=s.entry_id WHERE e.source_id='freedict-test-0.6.3'").fetchone()[0], 4)
         db.close()
+
+    def test_source_blob_hash_mismatch_is_rejected(self):
+        manifest = os.path.join(self.temp, "wrong-hash-manifest.json")
+        with open(self.manifest, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        data["source_id"] = "freedict-test-bad-hash"
+        data["source_file_git_blob_sha"] = "0000000000000000000000000000000000000000"
+        with open(manifest, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+        with self.assertRaises(ValueError):
+            import_freedict(self.tei, self.database, manifest)
 
     def test_limited_import_is_marked_partial(self):
         stats = import_freedict(self.tei, self.database, self.manifest, max_entries=1)

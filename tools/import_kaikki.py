@@ -441,6 +441,8 @@ def insert_example(connection, source_id, sense_id, external_record_id,
 def insert_etymologies(connection, source_id, entry_id, external_record_id,
                         record, source_url):
     values = record.get("etymology_texts")
+    if isinstance(values, str):
+        values = [values]
     if not isinstance(values, list):
         value = record.get("etymology_text")
         values = [value] if value else []
@@ -507,7 +509,7 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
         stats = {
             "records_seen": 0,
             "english_records_seen": 0,
-            "records_inserted": 0,
+            "records_processed": 0,
             "records_skipped": 0,
             "non_english_skipped": 0,
             "entries_inserted": 0,
@@ -692,7 +694,7 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
                     stats["etymologies_inserted"] += insert_etymologies(
                         connection, source_id, entry_id, external_id,
                         record, source_url)
-                    stats["records_inserted"] += 1
+                    stats["records_processed"] += 1
                     source_record_count += 1
 
                     if source_record_count % int(commit_every) == 0:
@@ -706,7 +708,7 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
                 "UPDATE import_batches SET completed_at=?,status=?,records_seen=?,"
                 "records_inserted=?,records_skipped=?,error_count=?,notes=? WHERE batch_id=?",
                 (completed_at, "completed", stats["records_seen"],
-                 stats["records_inserted"], stats["records_skipped"],
+                 stats["entries_inserted"], stats["records_skipped"],
                  stats["invalid_json_lines"],
                  "English-only selective import. Limits apply to eligible English records; "
                  "unassigned translations and relations remain entry-level.",

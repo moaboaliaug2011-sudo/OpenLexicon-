@@ -224,7 +224,7 @@
       },
       "anyOf": [
         { "properties": { "definition": { "type": "string", "pattern": "\\S" } } },
-        { "properties": { "translations": { "type": "array", "minItems": 1 } } }
+        { "required": ["translations"], "properties": { "translations": { "type": "array", "minItems": 1 } } }
       ]
     },
     "entry": {

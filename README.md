@@ -52,9 +52,21 @@ python tools\import_to_sqlite.py
 python -m unittest discover -s tests -v
 ```
 
-The importer creates data/openlexicon.sqlite. It recreates the target database when invoked, so back up any database you need before rerunning it. The generated SQLite file is a local build artifact and is ignored by Git.
+The demo importer creates data/openlexicon.sqlite and rebuilds that target when invoked. Back up any database you need before rerunning it. The generated SQLite file is local and must not be committed. Existing databases can be upgraded without rebuilding by running python tools\\migrate_v03.py; the migration preserves existing entries and upgrades the schema through version 4.
 
 GitHub Actions checks the data pipeline and unit tests on Ubuntu and Windows across Python 3.8, 3.11, 3.13, 3.14, and 3.15.
+
+## Import Open English WordNet 2026
+
+The repository includes a streaming importer for the official GWN-LMF XML release. Download the core 2026 edition from https://en-word.net/static/english-wordnet-2026.xml.gz, then run:
+
+```bat
+python tools\\import_open_english_wordnet.py --input "C:\\Dictionaries\\english-wordnet-2026.xml.gz"
+```
+
+For a small trial, add --max-entries 500. Run the command again without the limit to complete the import. This adapter is append-only and idempotent: it does not delete unrelated sources or duplicate the same upstream records. It imports English definitions, synsets, typed relations, examples, inflected forms, and available IPA metadata. WordNet does not supply Arabic translations for every sense; bilingual enrichment is a later stage.
+
+Keep the full attribution/license notices in data/licenses/OPEN-ENGLISH-WORDNET-2026-NOTICE.md with any redistributed data pack. The demo importer rebuilds the database, so do not run it again after external data has been imported unless you intend to recreate the database from scratch.
 
 ## Current application features
 

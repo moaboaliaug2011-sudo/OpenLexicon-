@@ -1,0 +1,771 @@
+#!/usr/bin/env python3
+"""Stream-import Open English WordNet GWN-LMF XML into OpenLexicon SQLite.
+
+Python 3.8+ and standard library only. The importer is append-only and safe to rerun.
+"""
+from __future__ import print_function
+
+import argparse
+import datetime
+import gzip
+import hashlib
+import json
+import os
+import sqlite3
+import sys
+import uuid
+import xml.etree.ElementTree as ET
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_DATABASE = os.path.join(ROOT, "data", "openlexicon.sqlite")
+DEFAULT_MANIFEST = os.path.join(ROOT, "data", "manifests", "open-english-wordnet-2026.json")
+IMPORTER_NAME = "openlexicon-oewn-lmf"
+IMPORTER_VERSION = "0.1.0"
+
+POS_MAP = {
+    "n": "noun",
+    "v": "verb",
+    "a": "adjective",
+    "s": "adjective_satellite",
+    "r": "adverb",
+    "e": "proper_noun",
+    "z": "phrase",
+    "t": "phrase",
+    "c": "conjunction",
+    "o": "conjunction",
+    "p": "adposition",
+    "d": "determiner",
+    "b": "number",
+    "l": "particle",
+    "i": "pronoun",
+    "h": "auxiliary",
+    "m": "punctuation",
+    "y": "symbol",
+    "x": "other",
+    "u": "other"
+}
+
+
+def stable_id(*parts):
+    raw = "|".join(str(part) for part in parts).encode("utf-8")
+    return hashlib.sha1(raw).hexdigest()[:20]
+
+
+def normalize(value):
+    return " ".join((value or "").casefold().split())
+
+
+def local_name(tag):
+    if "}" in tag:
+        return tag.rsplit("}", 1)[1]
+    if ":" in tag:
+        return tag.rsplit(":", 1)[1]
+    return tag
+
+
+def clean_text(value):
+    return " ".join((value or "").split())
+
+
+def open_xml(path):
+    """Open plain or gzip-compressed XML based on its file signature."""
+    with open(path, "rb") as probe:
+        magic = probe.read(2)
+    if magic == b"\x1f\x8b":
+        return gzip.open(path, "rb")
+    return open(path, "rb")
+
+
+def get_lexicon_metadata(path):
+    with open_xml(path) as handle:
+        for event, element in ET.iterparse(handle, events=("start",)):
+            if local_name(element.tag) == "Lexicon":
+                return dict(element.attrib)
+    raise ValueError("The XML file does not contain a Lexicon element.")
+
+
+def iter_lmf_elements(path, wanted_name):
+    """Yield completed LexicalEntry/Synset elements, clearing them after use."""
+    with open_xml(path) as handle:
+        stack = []
+        for event, element in ET.iterparse(handle, events=("start", "end")):
+            if event == "start":
+                stack.append(element)
+                continue
+
+            if local_name(element.tag) == wanted_name:
+                parent = stack[-2] if len(stack) > 1 else None
+                yield element
+                if parent is not None:
+                    try:
+                        parent.remove(element)
+                    except ValueError:
+                        pass
+                element.clear()
+
+            if stack:
+                stack.pop()
+
+
+def child(element, name):
+    for item in list(element):
+        if local_name(item.tag) == name:
+            return item
+    return None
+
+
+def children(element, name):
+    return [item for item in list(element) if local_name(item.tag) == name]
+
+
+def pos_name(value):
+    return POS_MAP.get(value or "", "other")
+
+
+def record_provenance(connection, record_type, record_id, source_id,
+                      source_record_id=None, review_status="needs_review",
+                      source_url=None, attribution_text=None, modifications=None):
+    provenance_id = "prov-" + stable_id(
+        record_type, record_id, source_id, source_record_id or "")
+    connection.execute(
+        "INSERT OR IGNORE INTO record_provenance "
+        "(provenance_id,record_type,record_id,source_id,source_record_id,source_url,"
+        "attribution_text,modifications,review_status) VALUES (?,?,?,?,?,?,?,?,?)",
+        (provenance_id, record_type, record_id, source_id, source_record_id,
+         source_url, attribution_text, modifications, review_status))
+
+
+def ensure_source(connection, manifest):
+    required = ("source_id", "name", "source_url", "dataset_version",
+                "license_id", "license_url", "attribution_text", "license_status")
+    missing = [key for key in required if not manifest.get(key)]
+    if missing:
+        raise ValueError("Source manifest is missing: " + ", ".join(missing))
+
+    connection.execute(
+        "INSERT OR IGNORE INTO sources "
+        "(source_id,name,source_url,dataset_version,retrieved_at,license_id,license_url,"
+        "attribution_text,license_status,notes) VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (manifest["source_id"], manifest["name"], manifest["source_url"],
+         manifest["dataset_version"], manifest.get("retrieved_at"),
+         manifest["license_id"], manifest["license_url"],
+         manifest["attribution_text"], manifest["license_status"],
+         manifest.get("notes")))
+    existing = connection.execute(
+        "SELECT license_id,license_url,dataset_version FROM sources WHERE source_id=?",
+        (manifest["source_id"],)).fetchone()
+    if not existing:
+        raise RuntimeError("Unable to register the WordNet source.")
+    if (existing[0] != manifest["license_id"] or
+            existing[1] != manifest["license_url"] or
+            existing[2] != manifest["dataset_version"]):
+        raise ValueError(
+            "The source_id already exists with different license/version metadata. "
+            "Use a new source_id for a new edition or license revision.")
+
+
+def get_or_create_entry(connection, source_id, language, lemma, pos, external_entry_id):
+    normalized = normalize(lemma)
+    existing = connection.execute(
+        "SELECT entry_id,source_id FROM entries "
+        "WHERE language_code=? AND normalized_lemma=? AND part_of_speech=? "
+        "ORDER BY homograph_number LIMIT 1",
+        (language, normalized, pos)).fetchone()
+
+    if existing:
+        entry_id = existing[0]
+        primary_source = existing[1] == source_id
+        created = False
+    else:
+        homograph = connection.execute(
+            "SELECT COALESCE(MAX(homograph_number),0)+1 FROM entries "
+            "WHERE language_code=? AND normalized_lemma=? AND part_of_speech=?",
+            (language, normalized, pos)).fetchone()[0]
+        entry_id = "ewn-entry-" + stable_id(language, normalized, pos, homograph)
+        connection.execute(
+            "INSERT INTO entries "
+            "(entry_id,language_code,lemma,normalized_lemma,homograph_number,part_of_speech,source_id) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (entry_id, language, lemma, normalized, homograph, pos, source_id))
+        primary_source = True
+        created = True
+
+    link_id = "entry-source-" + stable_id(entry_id, source_id)
+    connection.execute(
+        "INSERT OR IGNORE INTO entry_sources "
+        "(entry_source_id,entry_id,source_id,source_record_id,review_status,is_primary) "
+        "VALUES (?,?,?,?,?,?)",
+        (link_id, entry_id, source_id, external_entry_id, "needs_review",
+         1 if primary_source else 0))
+    record_provenance(
+        connection, "entry", entry_id, source_id, external_entry_id,
+        source_url=None, review_status="needs_review",
+        modifications="Linked from Open English WordNet LMF.")
+    return entry_id, created
+
+
+def insert_form(connection, source_id, entry_id, external_entry_id, form_text,
+                form_type, features, external_form_id=None, review_status="raw"):
+    normalized_form = normalize(form_text)
+    if not normalized_form:
+        return False
+    feature_json = json.dumps(features or {}, ensure_ascii=False, sort_keys=True,
+                              separators=(",", ":"))
+    form_id = "form-" + stable_id(
+        source_id, external_entry_id, external_form_id or "", normalized_form,
+        form_type, feature_json)
+    cursor = connection.execute(
+        "INSERT OR IGNORE INTO forms "
+        "(form_id,entry_id,form,normalized_form,form_type,grammatical_features_json,"
+        "source_id,source_record_id,review_status) VALUES (?,?,?,?,?,?,?,?,?)",
+        (form_id, entry_id, form_text, normalized_form, form_type, feature_json,
+         source_id, external_form_id or external_entry_id, review_status))
+    if cursor.rowcount:
+        record_provenance(
+            connection, "form", form_id, source_id,
+            external_form_id or external_entry_id, review_status=review_status,
+            modifications="Normalized form text and retained source tags.")
+        return True
+    return False
+
+
+def insert_pronunciation(connection, source_id, entry_id, external_entry_id,
+                          pronunciation, variety):
+    ipa = clean_text(pronunciation)
+    if not ipa:
+        return False
+    pronunciation_id = "pron-" + stable_id(
+        source_id, entry_id, ipa, variety or "unspecified")
+    cursor = connection.execute(
+        "INSERT OR IGNORE INTO pronunciations "
+        "(pronunciation_id,entry_id,ipa,variety,audio_url,source_id) VALUES (?,?,?,?,?,?)",
+        (pronunciation_id, entry_id, ipa, variety or "unspecified", None, source_id))
+    if cursor.rowcount:
+        record_provenance(
+            connection, "pronunciation", pronunciation_id, source_id,
+            external_entry_id, review_status="needs_review",
+            modifications="Imported IPA text only; no audio file was copied.")
+        return True
+    return False
+
+
+def add_synset(connection, source_id, external_id, language, pos, definition,
+                ili_id, lexfile):
+    synset_id = "synset-" + stable_id(source_id, external_id)
+    connection.execute(
+        "INSERT OR IGNORE INTO synsets "
+        "(synset_id,source_id,external_id,language_code,part_of_speech,definition,"
+        "lexicographer_file,review_status,ili_id) VALUES (?,?,?,?,?,?,?,?,?)",
+        (synset_id, source_id, external_id, language, pos, definition,
+         lexfile, "needs_review", ili_id))
+    if definition:
+        connection.execute(
+            "UPDATE synsets SET definition=COALESCE(NULLIF(definition,''),?), "
+            "ili_id=COALESCE(NULLIF(ili_id,''),?) WHERE synset_id=?",
+            (definition, ili_id, synset_id))
+    record_provenance(
+        connection, "synset", synset_id, source_id, external_id,
+        review_status="needs_review",
+        modifications="Imported from Open English WordNet GWN-LMF XML.")
+    return synset_id
+
+
+def add_example(connection, source_id, sense_id, external_record_id,
+                sentence, language, ordinal):
+    sentence = clean_text(sentence)
+    if not sentence:
+        return False
+    example_id = "ex-" + stable_id(
+        source_id, sense_id, ordinal, sentence)
+    cursor = connection.execute(
+        "INSERT OR IGNORE INTO examples "
+        "(example_id,sense_id,sentence,sentence_language,translated_sentence,"
+        "translated_language,source_id) VALUES (?,?,?,?,?,?,?)",
+        (example_id, sense_id, sentence, language or "en", None, None, source_id))
+    if cursor.rowcount:
+        record_provenance(
+            connection, "example", example_id, source_id,
+            external_record_id, review_status="needs_review",
+            modifications="Imported as an English source example; no Arabic translation supplied.")
+        return True
+    return False
+
+
+def _create_temp_tables(connection):
+    connection.executescript("""
+        CREATE TEMP TABLE wn_pending_senses (
+            external_sense_id TEXT PRIMARY KEY,
+            entry_id TEXT NOT NULL,
+            synset_external_id TEXT NOT NULL,
+            ordinal INTEGER NOT NULL,
+            subcat TEXT
+        );
+        CREATE TEMP TABLE wn_pending_sense_relations (
+            source_external_id TEXT NOT NULL,
+            target_external_id TEXT NOT NULL,
+            relation_type TEXT NOT NULL,
+            note TEXT
+        );
+        CREATE TEMP TABLE wn_pending_examples (
+            owner_type TEXT NOT NULL,
+            owner_external_id TEXT NOT NULL,
+            ordinal INTEGER NOT NULL,
+            sentence TEXT NOT NULL,
+            language TEXT
+        );
+        CREATE TEMP TABLE wn_pending_sense_behaviours (
+            sense_external_id TEXT NOT NULL,
+            behaviour_external_id TEXT NOT NULL
+        );
+        CREATE TEMP TABLE wn_pending_synset_examples (
+            synset_external_id TEXT NOT NULL,
+            ordinal INTEGER NOT NULL,
+            sentence TEXT NOT NULL,
+            language TEXT
+        );
+    """)
+
+
+def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
+                       manifest_path=DEFAULT_MANIFEST, max_entries=None):
+    """Import an English WN-LMF XML file in two streaming passes."""
+    if not os.path.isfile(input_path):
+        raise IOError("WordNet XML file does not exist: {0}".format(input_path))
+    if not os.path.isfile(database_path):
+        raise IOError("OpenLexicon database does not exist; build it first.")
+    if max_entries is not None and int(max_entries) < 1:
+        raise ValueError("--max-entries must be a positive integer.")
+
+    from migrate_v03 import migrate_database
+    migrate_database(database_path)
+
+    with open(manifest_path, "r", encoding="utf-8") as handle:
+        manifest = json.load(handle)
+    metadata = get_lexicon_metadata(input_path)
+    language = (metadata.get("language") or "en").lower()
+    if not language.startswith("en"):
+        raise ValueError("This adapter only imports English Lexicons; found " + language)
+    source_license = (metadata.get("license") or "").lower()
+    if "creativecommons.org/licenses/by/4.0" not in source_license and "cc-by-4.0" not in source_license:
+        raise ValueError("The XML Lexicon license does not match the reviewed CC BY 4.0 manifest.")
+    if metadata.get("version") and metadata["version"] != str(manifest["dataset_version"]):
+        raise ValueError(
+            "XML version {0} does not match manifest version {1}.".format(
+                metadata["version"], manifest["dataset_version"]))
+
+    retrieved_at = manifest.get("retrieved_at") or datetime.datetime.now(
+        datetime.timezone.utc).replace(microsecond=0).isoformat()
+    manifest["retrieved_at"] = retrieved_at
+
+    connection = sqlite3.connect(database_path)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    batch_id = "batch-" + uuid.uuid4().hex
+    started_at = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
+    entry_seen = 0
+    entry_created = 0
+    form_inserted = 0
+    pronunciation_inserted = 0
+    synset_seen = 0
+    synset_created = 0
+    sense_inserted = 0
+    example_inserted = 0
+    relation_inserted = 0
+    skipped = 0
+
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        ensure_source(connection, manifest)
+        _create_temp_tables(connection)
+        connection.execute(
+            "INSERT INTO import_batches "
+            "(batch_id,source_id,dataset_version,importer_name,importer_version,started_at,status,input_name,notes) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
+            (batch_id, manifest["source_id"], manifest["dataset_version"],
+             IMPORTER_NAME, IMPORTER_VERSION, started_at, "running",
+             os.path.basename(input_path),
+             "Two-pass streaming import of English GWN-LMF XML."))
+
+        source_id = manifest["source_id"]
+        external_to_entry = {}
+
+        # Pass 1: lexical entries, canonical forms, variants, pronunciations, and pending senses.
+        for lexical_entry in iter_lmf_elements(input_path, "LexicalEntry"):
+            if max_entries is not None and entry_seen >= int(max_entries):
+                break
+            external_entry_id = lexical_entry.attrib.get("id")
+            lemma_element = child(lexical_entry, "Lemma")
+            lemma = (lemma_element.attrib.get("writtenForm", "")
+                     if lemma_element is not None else "")
+            if not external_entry_id or not lemma.strip():
+                skipped += 1
+                continue
+
+            raw_pos = lemma_element.attrib.get("partOfSpeech", "u")
+            pos = pos_name(raw_pos)
+            entry_id, was_created = get_or_create_entry(
+                connection, source_id, language, lemma, pos, external_entry_id)
+            if was_created:
+                entry_created += 1
+            external_to_entry[external_entry_id] = entry_id
+            entry_seen += 1
+
+            if insert_form(connection, source_id, entry_id, external_entry_id,
+                           lemma, "lemma", {}, external_entry_id, "needs_review"):
+                form_inserted += 1
+
+            if lemma_element is not None:
+                for pronunciation in children(lemma_element, "Pronunciation"):
+                    notation = (pronunciation.attrib.get("notation") or "").lower()
+                    if notation in ("ipa", "ipa-phonemic", "phonemic", ""):
+                        if insert_pronunciation(
+                                connection, source_id, entry_id, external_entry_id,
+                                pronunciation.text, pronunciation.attrib.get("variety")):
+                            pronunciation_inserted += 1
+
+            for form_element in children(lexical_entry, "Form"):
+                form_text = form_element.attrib.get("writtenForm", "")
+                tags = []
+                for tag in children(form_element, "Tag"):
+                    tags.append({
+                        "category": tag.attrib.get("category", ""),
+                        "value": clean_text(tag.text)
+                    })
+                features = {"tags": tags} if tags else {}
+                if form_element.attrib.get("script"):
+                    features["script"] = form_element.attrib["script"]
+                if insert_form(
+                        connection, source_id, entry_id, external_entry_id,
+                        form_text, "inflection", features,
+                        form_element.attrib.get("id") or external_entry_id):
+                    form_inserted += 1
+
+            for behaviour in children(lexical_entry, "SyntacticBehaviour"):
+                external_behaviour_id = behaviour.attrib.get("id")
+                frame = clean_text(behaviour.attrib.get("subcategorizationFrame"))
+                if not external_behaviour_id:
+                    external_behaviour_id = "frame-" + stable_id(external_entry_id, frame)
+                if not frame:
+                    continue
+                behaviour_id = "behaviour-" + stable_id(source_id, external_behaviour_id)
+                connection.execute(
+                    "INSERT OR IGNORE INTO syntactic_behaviours "
+                    "(behaviour_id,source_id,external_id,subcategorization_frame) VALUES (?,?,?,?)",
+                    (behaviour_id, source_id, external_behaviour_id, frame))
+                connection.execute(
+                    "INSERT OR IGNORE INTO entry_syntactic_behaviours "
+                    "(entry_id,behaviour_id,source_id) VALUES (?,?,?)",
+                    (entry_id, behaviour_id, source_id))
+
+            sense_ordinal = 0
+            for sense_element in children(lexical_entry, "Sense"):
+                external_sense_id = sense_element.attrib.get("id")
+                synset_external_id = sense_element.attrib.get("synset")
+                if not external_sense_id or not synset_external_id:
+                    skipped += 1
+                    continue
+                sense_ordinal += 1
+                subcat = sense_element.attrib.get("subcat", "")
+                connection.execute(
+                    "INSERT OR IGNORE INTO wn_pending_senses "
+                    "(external_sense_id,entry_id,synset_external_id,ordinal,subcat) "
+                    "VALUES (?,?,?,?,?)",
+                    (external_sense_id, entry_id, synset_external_id, sense_ordinal, subcat))
+
+                for relation in children(sense_element, "SenseRelation"):
+                    target = relation.attrib.get("target")
+                    relation_type = relation.attrib.get("relType")
+                    if target and relation_type:
+                        connection.execute(
+                            "INSERT INTO wn_pending_sense_relations "
+                            "(source_external_id,target_external_id,relation_type,note) VALUES (?,?,?,?)",
+                            (external_sense_id, target, relation_type,
+                             relation.attrib.get("note")))
+
+                example_ordinal = 0
+                for example in children(sense_element, "Example"):
+                    text_value = clean_text(example.text)
+                    if text_value:
+                        example_ordinal += 1
+                        connection.execute(
+                            "INSERT INTO wn_pending_examples "
+                            "(owner_type,owner_external_id,ordinal,sentence,language) VALUES (?,?,?,?,?)",
+                            ("sense", external_sense_id, example_ordinal,
+                             text_value, example.attrib.get("language", language)))
+
+                if subcat:
+                    for behaviour_id in subcat.split():
+                        connection.execute(
+                            "INSERT INTO wn_pending_sense_behaviours "
+                            "(sense_external_id,behaviour_external_id) VALUES (?,?)",
+                            (external_sense_id, behaviour_id))
+
+        # Pass 2: synsets and semantic relations. Only concepts referenced by imported entries are retained.
+        for synset_element in iter_lmf_elements(input_path, "Synset"):
+            external_synset_id = synset_element.attrib.get("id")
+            if not external_synset_id:
+                skipped += 1
+                continue
+            needed = connection.execute(
+                "SELECT 1 FROM wn_pending_senses WHERE synset_external_id=? LIMIT 1",
+                (external_synset_id,)).fetchone()
+            if not needed:
+                continue
+
+            definitions = children(synset_element, "Definition")
+            definition = ""
+            for item in definitions:
+                item_language = (item.attrib.get("language") or language).lower()
+                value = clean_text(item.text or item.attrib.get("gloss") or "")
+                if value and (item_language == language or item_language.startswith(language + "-")):
+                    definition = value
+                    break
+            if not definition and definitions:
+                definition = clean_text(definitions[0].text or definitions[0].attrib.get("gloss") or "")
+            if not definition:
+                skipped += 1
+                continue
+
+            synset_id = add_synset(
+                connection, source_id, external_synset_id, language,
+                pos_name(synset_element.attrib.get("partOfSpeech", "u")),
+                definition, synset_element.attrib.get("ili"),
+                synset_element.attrib.get("lexfile"))
+            synset_seen += 1
+            if connection.execute(
+                    "SELECT 1 FROM synsets WHERE synset_id=?", (synset_id,)).fetchone():
+                synset_created += 0
+
+            for relation in children(synset_element, "SynsetRelation"):
+                target = relation.attrib.get("target")
+                relation_type = relation.attrib.get("relType")
+                if not target or not relation_type:
+                    skipped += 1
+                    continue
+                relation_id = "semrel-" + stable_id(
+                    source_id, external_synset_id, relation_type, target)
+                cursor = connection.execute(
+                    "INSERT OR IGNORE INTO semantic_relations "
+                    "(relation_id,source_synset_id,target_external_id,relation_type,source_id,"
+                    "source_record_id,note,review_status) VALUES (?,?,?,?,?,?,?,?)",
+                    (relation_id, synset_id, target, relation_type, source_id,
+                     external_synset_id, relation.attrib.get("note"), "needs_review"))
+                if cursor.rowcount:
+                    relation_inserted += 1
+
+            example_ordinal = 0
+            for example in children(synset_element, "Example"):
+                text_value = clean_text(example.text)
+                if text_value:
+                    example_ordinal += 1
+                    connection.execute(
+                        "INSERT INTO wn_pending_synset_examples "
+                        "(synset_external_id,ordinal,sentence,language) VALUES (?,?,?,?)",
+                        (external_synset_id, example_ordinal,
+                         text_value, example.attrib.get("language", language)))
+
+        # Materialize source-specific senses after definitions have been read.
+        next_sense_numbers = {}
+        created_sense_ids = {}
+        pending_rows = connection.execute(
+            "SELECT external_sense_id,entry_id,synset_external_id,ordinal,subcat "
+            "FROM wn_pending_senses ORDER BY entry_id,ordinal").fetchall()
+        for pending in pending_rows:
+            external_sense_id = pending["external_sense_id"]
+            entry_id = pending["entry_id"]
+            synset_external_id = pending["synset_external_id"]
+            sense_id = "sense-" + stable_id(source_id, external_sense_id)
+            existing = connection.execute(
+                "SELECT sense_id FROM senses WHERE sense_id=?", (sense_id,)).fetchone()
+            if existing:
+                created_sense_ids[external_sense_id] = sense_id
+                continue
+
+            synset_id = "synset-" + stable_id(source_id, synset_external_id)
+            synset = connection.execute(
+                "SELECT definition,part_of_speech FROM synsets WHERE synset_id=?",
+                (synset_id,)).fetchone()
+            if not synset or not synset["definition"]:
+                skipped += 1
+                continue
+
+            if entry_id not in next_sense_numbers:
+                current_max = connection.execute(
+                    "SELECT COALESCE(MAX(sense_number),0) FROM senses WHERE entry_id=?",
+                    (entry_id,)).fetchone()[0]
+                next_sense_numbers[entry_id] = current_max + 1
+            sense_number = next_sense_numbers[entry_id]
+            next_sense_numbers[entry_id] += 1
+            entry_pos = connection.execute(
+                "SELECT part_of_speech FROM entries WHERE entry_id=?", (entry_id,)).fetchone()[0]
+            connection.execute(
+                "INSERT INTO senses "
+                "(sense_id,entry_id,sense_number,part_of_speech,definition,definition_language,"
+                "nuance_note,source_id) VALUES (?,?,?,?,?,?,?,?)",
+                (sense_id, entry_id, sense_number, entry_pos,
+                 synset["definition"], language,
+                 "Open English WordNet sense: " + external_sense_id,
+                 source_id))
+            connection.execute(
+                "INSERT OR IGNORE INTO sense_synsets "
+                "(sense_id,synset_id,source_id,confidence,review_status) VALUES (?,?,?,?,?)",
+                (sense_id, synset_id, source_id, 1.0, "needs_review"))
+            record_provenance(
+                connection, "sense", sense_id, source_id, external_sense_id,
+                review_status="needs_review",
+                modifications="Definition inherited from the referenced WordNet synset.")
+            created_sense_ids[external_sense_id] = sense_id
+            sense_inserted += 1
+
+            sense_examples = connection.execute(
+                "SELECT ordinal,sentence,language FROM wn_pending_examples "
+                "WHERE owner_type='sense' AND owner_external_id=? ORDER BY ordinal",
+                (external_sense_id,)).fetchall()
+            for example in sense_examples:
+                if add_example(
+                        connection, source_id, sense_id,
+                        external_sense_id + "#example-" + str(example["ordinal"]),
+                        example["sentence"], example["language"], example["ordinal"]):
+                    example_inserted += 1
+
+            # Synset-level examples are shared by every lexical sense in the concept.
+            shared_examples = connection.execute(
+                "SELECT ordinal,sentence,language FROM wn_pending_synset_examples "
+                "WHERE synset_external_id=? ORDER BY ordinal",
+                (synset_external_id,)).fetchall()
+            for example in shared_examples:
+                if add_example(
+                        connection, source_id, sense_id,
+                        synset_external_id + "#example-" + str(example["ordinal"]),
+                        example["sentence"], example["language"],
+                        100000 + example["ordinal"]):
+                    example_inserted += 1
+
+            for behaviour_id in (pending["subcat"] or "").split():
+                behaviour = connection.execute(
+                    "SELECT behaviour_id FROM syntactic_behaviours "
+                    "WHERE source_id=? AND external_id=?",
+                    (source_id, behaviour_id)).fetchone()
+                if behaviour:
+                    connection.execute(
+                        "INSERT OR IGNORE INTO sense_syntactic_behaviours "
+                        "(sense_id,behaviour_id,source_id) VALUES (?,?,?)",
+                        (sense_id, behaviour["behaviour_id"], source_id))
+
+        # Resolve sense-level relations when both endpoints were imported.
+        pending_relations = connection.execute(
+            "SELECT source_external_id,target_external_id,relation_type,note "
+            "FROM wn_pending_sense_relations").fetchall()
+        for relation in pending_relations:
+            source_sense_id = "sense-" + stable_id(source_id, relation["source_external_id"])
+            target_sense_id = "sense-" + stable_id(source_id, relation["target_external_id"])
+            source_exists = connection.execute(
+                "SELECT 1 FROM senses WHERE sense_id=?", (source_sense_id,)).fetchone()
+            if not source_exists:
+                continue
+            target_exists = connection.execute(
+                "SELECT 1 FROM senses WHERE sense_id=?", (target_sense_id,)).fetchone()
+            relation_id = "srel-" + stable_id(
+                source_id, relation["source_external_id"],
+                relation["target_external_id"], relation["relation_type"])
+            cursor = connection.execute(
+                "INSERT OR IGNORE INTO sense_relations "
+                "(relation_id,source_sense_id,target_sense_id,target_external_id,relation_type,"
+                "source_id,source_record_id,note,review_status) VALUES (?,?,?,?,?,?,?,?,?)",
+                (relation_id, source_sense_id,
+                 target_sense_id if target_exists else None,
+                 relation["target_external_id"], relation["relation_type"],
+                 source_id, relation["source_external_id"],
+                 relation["note"], "needs_review"))
+            if cursor.rowcount:
+                relation_inserted += 1
+
+        # Resolve graph edges after all imported synsets are present.
+        connection.execute(
+            "UPDATE semantic_relations SET target_synset_id = "
+            "(SELECT target.synset_id FROM synsets target "
+            "WHERE target.source_id=? AND target.external_id=semantic_relations.target_external_id) "
+            "WHERE source_id=? AND target_synset_id IS NULL AND target_external_id IS NOT NULL",
+            (source_id, source_id))
+
+        # Convert shared synset membership into sense-scoped synonym links for the current UI.
+        synonym_rows = connection.execute(
+            "SELECT left_sense.sense_id AS source_sense, right_entry.lemma AS target_lemma "
+            "FROM sense_synsets left_sense "
+            "JOIN sense_synsets right_sense ON right_sense.synset_id=left_sense.synset_id "
+            "AND right_sense.source_id=left_sense.source_id AND right_sense.sense_id<>left_sense.sense_id "
+            "JOIN senses right_sense_row ON right_sense_row.sense_id=right_sense.sense_id "
+            "JOIN entries right_entry ON right_entry.entry_id=right_sense_row.entry_id "
+            "WHERE left_sense.source_id=? AND right_entry.lemma<>''",
+            (source_id,)).fetchall()
+        for row in synonym_rows:
+            relation_id = "rel-" + stable_id(
+                row["source_sense"], "synonym", row["target_lemma"], source_id)
+            cursor = connection.execute(
+                "INSERT OR IGNORE INTO relations "
+                "(relation_id,sense_id,relation_type,target_lemma,target_language,nuance_note,source_id) "
+                "VALUES (?,?,?,?,?,?,?)",
+                (relation_id, row["source_sense"], "synonym",
+                 row["target_lemma"], language, "Same Open English WordNet synset.", source_id))
+            if cursor.rowcount:
+                relation_inserted += 1
+
+        completed_at = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
+        records_seen = entry_seen + synset_seen
+        status = "completed_partial" if max_entries is not None else "completed"
+        notes = "Limited run: max_entries={0}".format(max_entries) if max_entries is not None else None
+        connection.execute(
+            "UPDATE import_batches SET completed_at=?,status=?,records_seen=?,records_inserted=?,"
+            "records_skipped=?,input_name=?,notes=? WHERE batch_id=?",
+            (completed_at, status, records_seen,
+             entry_created + form_inserted + pronunciation_inserted + synset_created +
+             sense_inserted + example_inserted + relation_inserted,
+             skipped, os.path.basename(input_path), notes, batch_id))
+        connection.commit()
+        return {
+            "batch_id": batch_id,
+            "source_id": source_id,
+            "dataset_version": manifest["dataset_version"],
+            "lexical_entries_seen": entry_seen,
+            "entries_created": entry_created,
+            "forms_added": form_inserted,
+            "pronunciations_added": pronunciation_inserted,
+            "synsets_seen": synset_seen,
+            "senses_added": sense_inserted,
+            "examples_added": example_inserted,
+            "relations_added": relation_inserted,
+            "skipped": skipped,
+            "status": status
+        }
+    except Exception:
+        if connection.in_transaction:
+            connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Import Open English WordNet GWN-LMF XML into OpenLexicon")
+    parser.add_argument("--input", required=True, help="Path to .xml or .xml.gz")
+    parser.add_argument("--database", default=DEFAULT_DATABASE)
+    parser.add_argument("--manifest", default=DEFAULT_MANIFEST)
+    parser.add_argument("--max-entries", type=int, default=None,
+                        help="Optional limit for a small trial import")
+    args = parser.parse_args(argv)
+    try:
+        result = import_wordnet_lmf(
+            args.input, args.database, args.manifest, args.max_entries)
+    except (IOError, OSError, ValueError, KeyError, sqlite3.Error, ET.ParseError,
+            RuntimeError) as exc:
+        print("WordNet import failed: {0}".format(exc), file=sys.stderr)
+        return 1
+    print("Open English WordNet import finished:")
+    for key in sorted(result):
+        print("  {0}: {1}".format(key, result[key]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

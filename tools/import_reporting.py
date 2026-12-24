@@ -99,7 +99,10 @@ def build_import_report(importer_name, importer_version, source_id,
     counts = counts or {}
     normalized_counts = {}
     for field in COUNT_FIELDS:
-        value = counts.get(field, 0)
+        value = counts.get(field, None)
+        if value is None:
+            normalized_counts[field] = None
+            continue
         try:
             value = int(value)
         except (TypeError, ValueError):

@@ -63,6 +63,25 @@ def entry_payload(connection, entry_id):
         "SELECT form, normalized_form, form_type, grammatical_features_json, review_status "
         "FROM forms WHERE entry_id = ? ORDER BY CASE WHEN form_type='lemma' THEN 0 ELSE 1 END, normalized_form",
         (entry_id,)).fetchall()
+
+    entry_translations = connection.execute(
+        "SELECT et.language_code, et.text, et.nuance_note, et.review_status, "
+        "s.name AS source_name, s.license_status "
+        "FROM entry_translations et JOIN sources s ON s.source_id=et.source_id "
+        "WHERE et.entry_id=? ORDER BY et.language_code, et.text",
+        (entry_id,)).fetchall()
+    entry_relations = connection.execute(
+        "SELECT er.relation_type, er.target_lemma, er.target_language, er.nuance_note, "
+        "er.review_status, s.name AS source_name "
+        "FROM entry_relations er JOIN sources s ON s.source_id=er.source_id "
+        "WHERE er.entry_id=? ORDER BY er.relation_type, er.target_lemma",
+        (entry_id,)).fetchall()
+    entry_etymologies = connection.execute(
+        "SELECT ee.etymology_number, ee.ordinal, ee.text, ee.review_status, "
+        "s.name AS source_name "
+        "FROM entry_etymologies ee JOIN sources s ON s.source_id=ee.source_id "
+        "WHERE ee.entry_id=? ORDER BY ee.etymology_number, ee.ordinal",
+        (entry_id,)).fetchall()
     # Tatoeba examples are attached to the headword by exact token match.
     # They remain separate from sense-level examples because the source does not
     # identify which dictionary sense a sentence illustrates.
@@ -174,6 +193,9 @@ def entry_payload(connection, entry_id):
         "part_of_speech": entry["part_of_speech"],
         "pronunciations": [dict(row) for row in pronunciations],
         "forms": [dict(row) for row in forms],
+        "entry_translations": [dict(row) for row in entry_translations],
+        "entry_relations": [dict(row) for row in entry_relations],
+        "entry_etymologies": [dict(row) for row in entry_etymologies],
         "bilingual_examples": [dict(row) for row in bilingual_examples],
         "sources": [dict(row) for row in entry_sources],
         "senses": result_senses
@@ -181,7 +203,7 @@ def entry_payload(connection, entry_id):
 
 
 def search_database(db_path, query="", mode="contains", limit=30):
-    """Search headwords, Arabic translations, and definitions in SQLite."""
+    """Search headwords, inflections, sense data, and entry-level translations."""
     query = " ".join((query or "").strip().casefold().split())
     mode = mode if mode in ("exact", "prefix", "contains") else "contains"
     try:
@@ -201,9 +223,11 @@ def search_database(db_path, query="", mode="contains", limit=30):
                 "EXISTS (SELECT 1 FROM forms f WHERE f.entry_id=e.entry_id AND f.normalized_form = ? COLLATE NOCASE) OR "
                 "EXISTS (SELECT 1 FROM senses s JOIN translations t ON t.sense_id=s.sense_id "
                 "WHERE s.entry_id=e.entry_id AND t.text = ? COLLATE NOCASE) OR "
-                "EXISTS (SELECT 1 FROM senses s WHERE s.entry_id=e.entry_id AND s.definition = ? COLLATE NOCASE))"
+                "EXISTS (SELECT 1 FROM senses s WHERE s.entry_id=e.entry_id AND s.definition = ? COLLATE NOCASE) OR "
+                "EXISTS (SELECT 1 FROM entry_translations et WHERE et.entry_id=e.entry_id "
+                "AND et.text = ? COLLATE NOCASE))"
             )
-            parameters = [query, query, query, query, query]
+            parameters = [query, query, query, query, query, query]
             order_sql = "CASE WHEN e.normalized_lemma = ? COLLATE NOCASE THEN 0 ELSE 1 END, e.normalized_lemma"
         else:
             pattern = like_pattern(query, mode)
@@ -212,14 +236,16 @@ def search_database(db_path, query="", mode="contains", limit=30):
                 "EXISTS (SELECT 1 FROM forms f WHERE f.entry_id=e.entry_id AND f.normalized_form LIKE ? ESCAPE '!') OR "
                 "EXISTS (SELECT 1 FROM senses s JOIN translations t ON t.sense_id=s.sense_id "
                 "WHERE s.entry_id=e.entry_id AND t.text LIKE ? ESCAPE '!') OR "
-                "EXISTS (SELECT 1 FROM senses s WHERE s.entry_id=e.entry_id AND s.definition LIKE ? ESCAPE '!'))"
+                "EXISTS (SELECT 1 FROM senses s WHERE s.entry_id=e.entry_id AND s.definition LIKE ? ESCAPE '!') OR "
+                "EXISTS (SELECT 1 FROM entry_translations et WHERE et.entry_id=e.entry_id "
+                "AND et.text LIKE ? ESCAPE '!'))"
             )
-            parameters = [pattern, pattern, pattern, pattern]
+            parameters = [pattern, pattern, pattern, pattern, pattern]
             order_sql = "CASE WHEN e.normalized_lemma = ? COLLATE NOCASE THEN 0 WHEN e.normalized_lemma LIKE ? ESCAPE '!' THEN 1 ELSE 2 END, e.normalized_lemma"
             parameters.extend([query, like_pattern(query, "prefix")])
 
         count_sql = "SELECT COUNT(*) AS total FROM entries e WHERE " + where_sql
-        count_parameters = parameters[:4] if query else []
+        count_parameters = parameters[:5] if query else []
         total = connection.execute(count_sql, count_parameters).fetchone()["total"]
 
         select_sql = (

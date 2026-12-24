@@ -164,7 +164,7 @@ def ensure_source(connection, manifest):
             "Use a new source_id for a new edition or license revision.")
 
 
-def get_or_create_entry(connection, source_id, language, lemma, pos, external_entry_id):
+def get_or_create_entry(connection, source_id, language, lemma, pos, external_entry_id, source_url=None):
     normalized = normalize(lemma)
     existing = connection.execute(
         "SELECT entry_id,source_id FROM entries "
@@ -199,7 +199,7 @@ def get_or_create_entry(connection, source_id, language, lemma, pos, external_en
          1 if primary_source else 0))
     record_provenance(
         connection, "entry", entry_id, source_id, external_entry_id,
-        source_url=manifest.get("source_url"), review_status="needs_review",
+        source_url=source_url, review_status="needs_review",
         modifications="Linked from Open English WordNet LMF.")
     return entry_id, created
 
@@ -402,7 +402,8 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             raw_pos = lemma_element.attrib.get("partOfSpeech", "u")
             pos = pos_name(raw_pos)
             entry_id, was_created = get_or_create_entry(
-                connection, source_id, language, lemma, pos, external_entry_id)
+                connection, source_id, language, lemma, pos, external_entry_id,
+                manifest.get("source_url"))
             if was_created:
                 entry_created += 1
             entry_seen += 1
@@ -562,7 +563,6 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
 
         # Materialize source-specific senses after definitions have been read.
         next_sense_numbers = {}
-        created_sense_ids = {}
         pending_rows = connection.execute(
             "SELECT external_sense_id,entry_id,synset_external_id,ordinal,subcat "
             "FROM wn_pending_senses ORDER BY entry_id,ordinal").fetchall()
@@ -574,7 +574,6 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             existing = connection.execute(
                 "SELECT sense_id FROM senses WHERE sense_id=?", (sense_id,)).fetchone()
             if existing:
-                created_sense_ids[external_sense_id] = sense_id
                 continue
 
             synset_id = "synset-" + stable_id(source_id, synset_external_id)
@@ -610,7 +609,6 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                 connection, "sense", sense_id, source_id, external_sense_id,
                 review_status="needs_review",
                 modifications="Definition inherited from the referenced WordNet synset.")
-            created_sense_ids[external_sense_id] = sense_id
             sense_inserted += 1
 
             sense_examples = connection.execute(

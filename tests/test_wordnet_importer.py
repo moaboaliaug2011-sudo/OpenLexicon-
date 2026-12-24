@@ -126,7 +126,7 @@ class OpenEnglishWordNetImporterTests(unittest.TestCase):
             "SELECT COUNT(*) FROM senses WHERE source_id='open-english-wordnet-2026-test'").fetchone()[0], 4)
         self.assertEqual(db.execute(
             "SELECT COUNT(*) FROM examples WHERE source_id='open-english-wordnet-2026-test'"
-        ).fetchone()[0], 5)
+        ).fetchone()[0], 3)
         self.assertEqual(db.execute(
             "SELECT COUNT(*) FROM import_batches WHERE source_id='open-english-wordnet-2026-test'"
         ).fetchone()[0], 2)

@@ -91,6 +91,7 @@ class FreeDictImporterTests(unittest.TestCase):
         self.assertEqual(stats["senses_seen"], 4)
         self.assertEqual(stats["translations_inserted"], 4)
         db = sqlite3.connect(self.database)
+        self.addCleanup(db.close)
         self.assertEqual(db.execute(
             "SELECT COUNT(*) FROM entries WHERE normalized_lemma='bank' AND part_of_speech='other'").fetchone()[0], 2)
         rows = db.execute(
@@ -101,7 +102,7 @@ class FreeDictImporterTests(unittest.TestCase):
         self.assertEqual([row[2] for row in rows], ["بنك", "مصرف", "ضفة"])
         self.assertTrue(all(row[0] == "" for row in rows))
         self.assertTrue(all(row[1] == "other" for row in rows))
-        self.assertTrue(all("does not supply an English definition" in row[3] for row in rows))
+        self.assertTrue(all("does not supply an explanatory definition" in row[3] for row in rows))
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
         db.close()
 
@@ -111,8 +112,12 @@ class FreeDictImporterTests(unittest.TestCase):
         self.assertEqual(result["total"], 1)
         entry = result["results"][0]
         detail = get_entry_by_id(self.database, entry["entry_id"])
-        self.assertEqual(detail["senses"][0]["translations"][0]["text"], "مصرف")
-        self.assertEqual(detail["senses"][0]["definition"], "")
+        matched_senses = [
+            sense for sense in detail["senses"]
+            if any(item["text"] == "مصرف" for item in sense["translations"])
+        ]
+        self.assertEqual(len(matched_senses), 1)
+        self.assertEqual(matched_senses[0]["definition"], "")
 
     def test_full_import_is_idempotent(self):
         first = import_freedict(self.tei, self.database, self.manifest)

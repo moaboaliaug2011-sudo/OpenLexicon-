@@ -149,7 +149,7 @@ class TatoebaImporterTests(unittest.TestCase):
             ])
         ]) + "\n"
         write_archive(sentences_archive, "sentences_detailed.csv", sentences_text)
-        write_archive(links_archive, "links.csv", "\\t".join(["101", "102"]) + "\\n")
+        write_archive(links_archive, "links.csv", "\t".join(["101", "102"]) + "\n")
 
         result = import_tatoeba(
             sentences_archive, links_archive, self.database, self.tatoeba_manifest)

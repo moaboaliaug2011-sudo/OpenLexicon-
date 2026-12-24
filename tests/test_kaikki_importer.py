@@ -140,12 +140,13 @@ class KaikkiImporterTests(unittest.TestCase):
     def test_entry_level_translation_is_not_attached_to_each_sense(self):
         import_kaikki_jsonl(self.input_path, self.database, self.manifest)
         db = sqlite3.connect(self.database)
+        self.addCleanup(db.close)
         db.row_factory = sqlite3.Row
         entry_id = db.execute(
             "SELECT entry_id FROM entries WHERE normalized_lemma='bank' AND part_of_speech='noun' "
             "ORDER BY homograph_number LIMIT 1").fetchone()["entry_id"]
         entry_translations = db.execute(
-            "SELECT text FROM entry_translations WHERE entry_id=?", (entry_id,)).fetchall()
+            "SELECT text, nuance_note FROM entry_translations WHERE entry_id=?", (entry_id,)).fetchall()
         self.assertEqual([row["text"] for row in entry_translations], ["بنك"])
         self.assertEqual(entry_translations[0]["nuance_note"],
                          "Upstream sense label: financial institution")

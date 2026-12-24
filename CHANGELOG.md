@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — v0.6 Kaikki/Wiktionary selective importer and data-pack design
+- Added schema migration 007 for entry-level translations, unassigned lexical relations, and etymology records. These are kept separate from sense-level data.
+- Added a Python 3.8+ streaming JSONL / gzip JSONL importer for English Wiktionary records extracted by Wiktextract.
+- Preserved sense-level Arabic translations separately from word-level translations; unassigned relations and etymologies remain at entry level.
+- Imported forms, grammatical tags, English examples, and IPA metadata while excluding audio URLs pending item-level rights review.
+- Added a source manifest, license notice, and synthetic tests for homographs, gzip, idempotency, search, and translation placement.
+- Added API and UI support for entry-level translations, relations, and etymologies, plus display of additional sense relations.
+- Documented a future in-app catalog for versioned offline packs. No pack manager or full dataset pack is published yet; Kaikki remains pending rights review.
+
 ## Unreleased — v0.5 Tatoeba bilingual examples
 - Added schema migration 006 for bilingual sentence pairs and searchable term indexes.
 - Added a Python 3.8-compatible streaming Tatoeba importer for detailed sentences and links, including plain and compressed TSV / tar.bz2 inputs.

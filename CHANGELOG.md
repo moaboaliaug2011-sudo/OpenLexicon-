@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — v0.5 Tatoeba bilingual examples
+- Added schema migration 006 for bilingual sentence pairs and searchable term indexes.
+- Added a Python 3.8-compatible streaming Tatoeba importer for detailed sentences and links, including plain and compressed TSV / tar.bz2 inputs.
+- Preserved both sentence IDs, direct links, contributor usernames, timestamps, and per-pair attribution.
+- Added reverse-link handling, deduplication, bounded disk-backed staging, resumable imports, and license-manifest validation.
+- Added API and UI display for bilingual examples with contributor and CC BY 2.0 FR license links.
+- Kept general translated sentence pairs separate from sense-specific examples unless a sense relationship is reviewed.
+
 ## Unreleased — v0.5 offline database performance
 - Added schema migration 005 with indexes for entry forms, pronunciations, translations, examples, relations, collocations, synset membership, and import batches.
 - Added temporary staging indexes to keep the two-pass WordNet XML importer memory-bounded and avoid repeated full scans.

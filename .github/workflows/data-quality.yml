@@ -1,5 +1,9 @@
 name: Data quality and compatibility
 
+concurrency:
+  group: openlexicon-data-quality-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main]

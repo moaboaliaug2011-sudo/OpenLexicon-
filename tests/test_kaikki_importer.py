@@ -147,6 +147,8 @@ class KaikkiImporterTests(unittest.TestCase):
         entry_translations = db.execute(
             "SELECT text FROM entry_translations WHERE entry_id=?", (entry_id,)).fetchall()
         self.assertEqual([row["text"] for row in entry_translations], ["بنك"])
+        self.assertEqual(entry_translations[0]["nuance_note"],
+                         "Upstream sense label: financial institution")
         sense_translations = db.execute(
             "SELECT t.text FROM translations t JOIN senses s ON s.sense_id=t.sense_id "
             "WHERE s.entry_id=?", (entry_id,)).fetchall()
@@ -202,6 +204,12 @@ class KaikkiImporterTests(unittest.TestCase):
             self.input_path, self.database, self.manifest, max_records=1)
         self.assertEqual(stats["records_processed"], 1)
         self.assertEqual(stats["entries_inserted"], 1)
+        db = sqlite3.connect(self.database)
+        batch = db.execute(
+            "SELECT status,records_inserted FROM import_batches "
+            "WHERE source_id='kaikki-test-2026'").fetchone()
+        self.assertEqual(batch, ("completed_partial", 1))
+        db.close()
 
     def tearDown(self):
         shutil.rmtree(self.temp)

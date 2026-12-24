@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from tools.import_to_sqlite import import_dataset
+from tools.migrate_v03 import migrate_database
 from server import database_stats, get_entry_by_id, search_database
 
 
@@ -34,6 +35,16 @@ class SearchApiTests(unittest.TestCase):
         with open(self.manifest_path, "w", encoding="utf-8") as handle:
             json.dump(manifest, handle, ensure_ascii=False)
         import_dataset(self.input_path, self.manifest_path, self.schema_path, self.output_path)
+        migrate_database(self.output_path)
+        connection = sqlite3.connect(self.output_path)
+        entry_id = connection.execute("SELECT entry_id FROM entries WHERE lemma='run'").fetchone()[0]
+        connection.execute(
+            "INSERT INTO forms(form_id,entry_id,form,normalized_form,form_type,grammatical_features_json,source_id,review_status) "
+            "VALUES(?,?,?,?,?,?,?,?)",
+            ("form-ran", entry_id, "ran", "ran", "inflection", '{"tense":"past"}',
+             "test-source", "needs_review"))
+        connection.commit()
+        connection.close()
 
     def test_exact_headword_search(self):
         result = search_database(self.output_path, "RUN", "exact")
@@ -49,6 +60,15 @@ class SearchApiTests(unittest.TestCase):
     def test_prefix_search(self):
         result = search_database(self.output_path, "ru", "prefix")
         self.assertEqual(result["total"], 1)
+
+    def test_inflected_form_search(self):
+        exact = search_database(self.output_path, "ran", "exact")
+        prefix = search_database(self.output_path, "ra", "prefix")
+        self.assertEqual(exact["total"], 1)
+        self.assertEqual(prefix["total"], 1)
+        self.assertEqual(exact["results"][0]["word"], "run")
+        self.assertEqual(exact["results"][0]["forms"][0]["form"], "run")
+        self.assertEqual(exact["results"][0]["forms"][1]["form"], "ran")
 
     def test_sense_relations_and_examples_are_returned(self):
         result = search_database(self.output_path, "run", "exact")

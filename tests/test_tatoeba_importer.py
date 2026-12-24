@@ -119,6 +119,18 @@ class TatoebaImporterTests(unittest.TestCase):
         self.assertEqual(partial["status"], "completed_partial")
         self.assertEqual(partial["pairs_inserted"], 1)
 
+        db = sqlite3.connect(self.database)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM tatoeba_import_staging_sentences"
+        ).fetchone()[0], 5)
+        checkpoints = db.execute(
+            "SELECT phase,status FROM import_checkpoints "
+            "WHERE importer_name='openlexicon-tatoeba-importer' ORDER BY phase"
+        ).fetchall()
+        self.assertEqual(checkpoints, [("tatoeba-links", "paused"),
+                                       ("tatoeba-sentences", "paused")])
+        db.close()
+
         complete = import_tatoeba(
             self.sentences_path, self.links_path, self.database, self.tatoeba_manifest)
         self.assertEqual(complete["status"], "completed")
@@ -134,6 +146,13 @@ class TatoebaImporterTests(unittest.TestCase):
         self.assertEqual(db.execute(
             "SELECT COUNT(*) FROM import_batches "
             "WHERE source_id='tatoeba-en-ar-2026-12-19'").fetchone()[0], 3)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM import_checkpoints "
+            "WHERE importer_name='openlexicon-tatoeba-importer'"
+        ).fetchone()[0], 0)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM tatoeba_import_staging_sentences"
+        ).fetchone()[0], 0)
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
         db.close()
 

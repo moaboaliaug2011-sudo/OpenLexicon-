@@ -1,0 +1,146 @@
+import json
+import os
+import shutil
+import sqlite3
+import tempfile
+import unittest
+
+from tools.import_to_sqlite import import_dataset
+from tools.import_freedict_eng_ara import import_freedict
+from server import search_database, get_entry_by_id
+
+
+class FreeDictImporterTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.mkdtemp(prefix="openlex-freedict-test-")
+        root = os.path.dirname(os.path.dirname(__file__))
+        self.database = os.path.join(self.temp, "openlexicon.sqlite")
+        schema = os.path.join(root, "schema", "schema.sql")
+        demo_input = os.path.join(self.temp, "demo.json")
+        demo_manifest = os.path.join(self.temp, "demo-manifest.json")
+        with open(demo_input, "w", encoding="utf-8") as handle:
+            json.dump([{
+                "word": "demo", "part_of_speech": "noun",
+                "senses": [{"definition": "A demonstration word.", "arabic": ["مثال"]}]
+            }], handle, ensure_ascii=False)
+        with open(demo_manifest, "w", encoding="utf-8") as handle:
+            json.dump({
+                "source_id": "legacy-demo", "name": "Legacy demo",
+                "license_id": "PENDING_REVIEW", "license_status": "pending_review"
+            }, handle)
+        import_dataset(demo_input, demo_manifest, schema, self.database)
+
+        self.manifest = os.path.join(self.temp, "freedict-manifest.json")
+        with open(self.manifest, "w", encoding="utf-8") as handle:
+            json.dump({
+                "source_id": "freedict-test-0.6.3",
+                "name": "FreeDict English-Arabic test fixture",
+                "source_url": "https://github.com/freedict/fd-dictionaries/tree/master/eng-ara",
+                "dataset_version": "0.6.3-test",
+                "edition": "0.6.3",
+                "expected_entries": 3,
+                "expected_senses": 4,
+                "license_id": "GPL-2.0-or-later",
+                "license_url": "https://www.gnu.org/licenses/old-licenses/gpl-2.0.html",
+                "attribution_text": "FreeDict test fixture; see upstream AUTHORS and COPYING.",
+                "license_status": "pending_review"
+            }, handle)
+        self.tei = os.path.join(self.temp, "eng-ara.tei")
+        xml = '''<?xml version="1.0" encoding="UTF-8"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc>
+    <titleStmt><title>English-Arabic FreeDict Dictionary</title></titleStmt>
+    <editionStmt><edition>0.6.3</edition></editionStmt>
+    <extent>3 headwords</extent>
+    <publicationStmt><availability status="free">
+      <p>GNU General Public License ver. 2.0 and any later version</p>
+      <ref target="https://www.gnu.org/licenses/old-licenses/gpl-2.0.html">GPL</ref>
+    </availability></publicationStmt>
+  </fileDesc></teiHeader>
+  <text><body>
+    <entry><form><orth>bank</orth></form>
+      <sense n="1"><cit type="trans"><quote>بنك</quote></cit></sense>
+      <sense n="2"><cit type="trans"><quote>مصرف</quote></cit></sense>
+    </entry>
+    <entry><form><orth>bank</orth></form>
+      <sense n="1"><cit type="trans"><quote>ضفة</quote></cit></sense>
+    </entry>
+    <entry><form><orth>run</orth></form>
+      <sense><cit type="trans"><quote>يجري</quote></cit></sense>
+    </entry>
+  </body></text>
+</TEI>'''
+        with open(self.tei, "w", encoding="utf-8") as handle:
+            handle.write(xml)
+
+    def test_import_preserves_each_sense_translation_without_inventing_definitions_or_pos(self):
+        stats = import_freedict(self.tei, self.database, self.manifest)
+        self.assertEqual(stats["entries_seen"], 3)
+        self.assertEqual(stats["entries_processed"], 3)
+        self.assertEqual(stats["entries_inserted"], 3)
+        self.assertEqual(stats["senses_seen"], 4)
+        self.assertEqual(stats["translations_inserted"], 4)
+        db = sqlite3.connect(self.database)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM entries WHERE normalized_lemma='bank' AND part_of_speech='other'").fetchone()[0], 2)
+        rows = db.execute(
+            "SELECT s.definition,s.part_of_speech,t.text,s.nuance_note "
+            "FROM senses s JOIN translations t ON t.sense_id=s.sense_id "
+            "JOIN entries e ON e.entry_id=s.entry_id "
+            "WHERE e.normalized_lemma='bank' ORDER BY e.homograph_number,s.sense_number").fetchall()
+        self.assertEqual([row[2] for row in rows], ["بنك", "مصرف", "ضفة"])
+        self.assertTrue(all(row[0] == "" for row in rows))
+        self.assertTrue(all(row[1] == "other" for row in rows))
+        self.assertTrue(all("does not supply an English definition" in row[3] for row in rows))
+        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+        db.close()
+
+    def test_search_and_entry_api_return_freedict_translations(self):
+        import_freedict(self.tei, self.database, self.manifest)
+        result = search_database(self.database, "مصرف", "exact")
+        self.assertEqual(result["total"], 1)
+        entry = result["results"][0]
+        detail = get_entry_by_id(self.database, entry["entry_id"])
+        self.assertEqual(detail["senses"][0]["translations"][0]["text"], "مصرف")
+        self.assertEqual(detail["senses"][0]["definition"], "")
+
+    def test_full_import_is_idempotent(self):
+        first = import_freedict(self.tei, self.database, self.manifest)
+        second = import_freedict(self.tei, self.database, self.manifest)
+        self.assertEqual(first["entries_inserted"], 3)
+        self.assertEqual(first["senses_inserted"], 4)
+        self.assertEqual(first["translations_inserted"], 4)
+        self.assertEqual(second["entries_inserted"], 0)
+        self.assertEqual(second["senses_inserted"], 0)
+        self.assertEqual(second["translations_inserted"], 0)
+        db = sqlite3.connect(self.database)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM entries WHERE source_id='freedict-test-0.6.3'").fetchone()[0], 3)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM translations t JOIN senses s ON s.sense_id=t.sense_id JOIN entries e ON e.entry_id=s.entry_id WHERE e.source_id='freedict-test-0.6.3'").fetchone()[0], 4)
+        db.close()
+
+    def test_limited_import_is_marked_partial(self):
+        stats = import_freedict(self.tei, self.database, self.manifest, max_entries=1)
+        self.assertEqual(stats["entries_processed"], 1)
+        db = sqlite3.connect(self.database)
+        batch = db.execute(
+            "SELECT status,records_seen,records_inserted FROM import_batches WHERE source_id='freedict-test-0.6.3'").fetchone()
+        self.assertEqual(batch, ("completed_partial", 1, 1))
+        db.close()
+
+    def test_mismatched_header_count_is_rejected(self):
+        manifest = os.path.join(self.temp, "wrong-manifest.json")
+        with open(manifest, "w", encoding="utf-8") as handle:
+            data = json.load(open(self.manifest, "r", encoding="utf-8"))
+            data["expected_entries"] = 99
+            data.pop("source_file_git_blob_sha", None)
+            data["source_id"] = "freedict-test-wrong"
+            json.dump(data, handle)
+        with self.assertRaises(ValueError):
+            import_freedict(self.tei, self.database, manifest)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp)
+
+
+if __name__ == "__main__":
+    unittest.main()

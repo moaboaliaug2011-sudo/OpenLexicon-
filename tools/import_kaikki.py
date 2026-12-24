@@ -795,6 +795,7 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
             write_import_report(report_path, failed_report)
             raise
 
+        stats["batch_id"] = batch_id
         stats["source_id"] = source_id
         stats["dataset_version"] = manifest["dataset_version"]
         stats["importer_version"] = IMPORTER_VERSION

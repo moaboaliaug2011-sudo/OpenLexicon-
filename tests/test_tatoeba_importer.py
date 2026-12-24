@@ -15,7 +15,6 @@ from server import get_entry_by_id, search_database
 class TatoebaImporterTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.mkdtemp(prefix="openlex-tatoeba-test-")
-        root = os.path.dirname(os.path.dirname(__file__))
         self.database = os.path.join(self.temp, "openlexicon.sqlite")
         self.entries_path = os.path.join(self.temp, "entries.json")
         self.base_manifest_path = os.path.join(self.temp, "base-manifest.json")
@@ -140,8 +139,8 @@ class TatoebaImporterTests(unittest.TestCase):
                 archive.addfile(info, io.BytesIO(payload))
 
         sentences_text = (
-            "101\\teng\\tShe reads every morning.\\treader_en\\t2025-01-01\\t2025-02-01\\n"
-            "102\\tara\\tهي تقرأ كل صباح.\\treader_ar\\t2025-01-02\\t2025-02-02\\n"
+            "101\\teng\\tI run every morning.\\trunner_en\\t2025-01-01\\t2025-02-01\\n"
+            "102\\tara\\tأنا أجري كل صباح.\\trunner_ar\\t2025-01-02\\t2025-02-02\\n"
         )
         write_archive(sentences_archive, "sentences_detailed.csv", sentences_text)
         write_archive(links_archive, "links.csv", "101\\t102\\n")
@@ -150,18 +149,13 @@ class TatoebaImporterTests(unittest.TestCase):
             sentences_archive, links_archive, self.database, self.tatoeba_manifest)
         self.assertEqual(result["pairs_inserted"], 1)
 
-        search = search_database(self.database, "reads", "exact")
-        # A phrase token is searchable in the term table; headword linking is
-        # deliberately exact and does not infer a dictionary sense.
-        self.assertEqual(search["total"], 0)
-        db = sqlite3.connect(self.database)
-        pair = db.execute(
-            "SELECT english_text,arabic_text,english_author,arabic_author "
-            "FROM bilingual_examples").fetchone()
-        self.assertEqual(pair, (
-            "She reads every morning.", "هي تقرأ كل صباح.",
-            "reader_en", "reader_ar"))
-        db.close()
+        search = search_database(self.database, "run", "exact")
+        self.assertEqual(search["total"], 1)
+        pair = search["results"][0]["bilingual_examples"][0]
+        self.assertEqual(pair["english_text"], "I run every morning.")
+        self.assertEqual(pair["arabic_text"], "أنا أجري كل صباح.")
+        self.assertEqual(pair["english_author"], "runner_en")
+        self.assertEqual(pair["arabic_author"], "runner_ar")
         self.assertFalse(os.path.exists(os.path.join(self.temp, "sentences_detailed.csv")))
 
     def tearDown(self):

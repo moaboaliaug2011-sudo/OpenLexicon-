@@ -58,8 +58,10 @@
 - [ ] Add a Kaikki/Wiktionary selective JSONL adapter and its CC BY-SA/GFDL data pack
 
 ## v0.5 — Bilingual examples and Arabic enrichment
-- [ ] Add Tatoeba text import with per-sentence author/license attribution
-- [ ] Build sense-aware example linking and human review
+- [x] Add Tatoeba text import with per-sentence contributor/license attribution
+- [x] Display linked English-Arabic examples with both source links and the CC BY license link
+- [x] Keep Tatoeba examples separate when the source does not identify a specific dictionary sense
+- [ ] Build reviewed sense-aware example linking and human review
 - [ ] Audit the exact FreeDict EN–AR and AR–EN TEI licenses and quality
 - [ ] Resolve Arabic WordNet 4.1 TDM terms before any automated import
 - [ ] Add Arabic normalization and morphology-aware lookup

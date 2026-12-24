@@ -193,6 +193,7 @@ class OpenEnglishWordNetImporterTests(unittest.TestCase):
             commit_every=1)
         self.assertEqual(resumed["status"], "completed")
         self.assertEqual(resumed["resumed_from_entry"], 1)
+        self.assertEqual(resumed["lexical_entries_seen"], 4)
         self.assertEqual(resumed["senses_added"], 4)
 
         db = sqlite3.connect(self.database)
@@ -293,6 +294,7 @@ class OpenEnglishWordNetImporterTests(unittest.TestCase):
                                        commit_every=1)
         self.assertEqual(complete["status"], "completed")
         self.assertEqual(complete["resumed_from_entry"], 1)
+        self.assertEqual(complete["lexical_entries_seen"], 4)
         db = sqlite3.connect(self.database)
         self.assertEqual(db.execute(
             "SELECT COUNT(*) FROM sense_relations WHERE relation_type='also' "

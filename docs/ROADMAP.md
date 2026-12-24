@@ -55,7 +55,8 @@
 - [x] Support limited trial imports, completion imports, and idempotent reruns
 - [ ] Run and review the full upstream 2026 dataset in a separate local data pack
 - [ ] Add import reports for all malformed, skipped, duplicate, and unresolved records
-- [ ] Add a Kaikki/Wiktionary selective JSONL adapter and its CC BY-SA/GFDL data pack
+- [x] Add a selective Kaikki/Wiktionary JSONL importer, manifest, rights notice, schema support, and synthetic-fixture tests
+- [ ] Download and review the full upstream Kaikki dump; resolve contributor attribution, external-material exceptions, and share-alike requirements before any data-pack release
 
 ## v0.5 — Bilingual examples and Arabic enrichment
 - [x] Add Tatoeba text import with per-sentence contributor/license attribution
@@ -65,6 +66,15 @@
 - [ ] Audit the exact FreeDict EN–AR and AR–EN TEI licenses and quality
 - [ ] Resolve Arabic WordNet 4.1 TDM terms before any automated import
 - [ ] Add Arabic normalization and morphology-aware lookup
+
+## v0.6 — Data packs and distribution design
+
+- [x] Document separate application-code and dictionary-data distribution
+- [x] Define versioned offline data-pack metadata, integrity validation, and in-app installation flow
+- [ ] Build reproducible source-specific SQLite packs after their licenses are approved
+- [ ] Publish a public pack catalog and versioned release assets
+- [ ] Implement in-app download, checksum verification, safe installation, update, and removal
+- [ ] Implement runtime search across installed source packs
 
 ## Later
 - [ ] Licensed pronunciation audio with item-level provenance

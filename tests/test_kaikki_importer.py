@@ -260,7 +260,7 @@ class KaikkiImporterTests(unittest.TestCase):
             self.input_path, self.database, self.manifest,
             max_records=1, commit_every=1)
         with open(self.input_path, "a", encoding="utf-8") as handle:
-            handle.write("{}\\n")
+            handle.write("not-json")
         with self.assertRaisesRegex(ValueError, "different input file"):
             import_kaikki_jsonl(self.input_path, self.database, self.manifest)
         restarted = import_kaikki_jsonl(

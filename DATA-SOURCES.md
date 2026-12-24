@@ -10,7 +10,7 @@ The source comparison, current data-size figures, licensing notes, import priori
 
 | Source | Intended use | License / rights status | Project decision |
 |---|---|---|---|
-| Kaikki / Wiktionary | Definitions, translations, forms, IPA, labels, etymology | CC BY-SA and GFDL; share-alike and attribution review required | Primary candidate; selective streaming import only |
+| Kaikki / Wiktionary | Definitions, translations, forms, IPA, labels, etymology | CC BY-SA and GFDL; external material and contributor-attribution review required | Selective JSONL adapter, manifest, and notice implemented; full import and redistribution on hold pending rights review |
 | Open English WordNet 2026 | English senses, synsets, semantic relations, forms, examples | CC BY 4.0 plus the Princeton WordNet 3.1 notice; attribute both upstream projects and retain the full WNDB_License notice | Streaming adapter implemented; full dataset is downloaded separately and not committed |
 | Arabic WordNet 4.1 | Arabic lexical entries and aligned concepts | Dataset states CC BY 4.0; author page also shows a TDM reservation; AI-assisted translation methodology | Hold pending clarification of automated-processing rights and quality review |
 | FreeDict EN–AR / AR–EN | Direct bilingual mappings | Each dictionary has its own license in its TEI header; FreeDict says most dictionaries are GPL | Hold until exact archive headers and upstream source are checked |
@@ -29,7 +29,7 @@ The source comparison, current data-size figures, licensing notes, import priori
 6. A translated sentence pair is not proof that the sentence illustrates a particular lexical sense. Keep general sentence pairs separate unless a reliable sense link exists or a reviewer approves it.
 6. Do not attach an example, synonym, or translation to a sense unless the source provides a reliable relation or the link has been reviewed.
 7. Do not import data from proprietary dictionaries or APIs unless explicit permission and the applicable terms permit the intended use.
-8. Do not put large upstream datasets into the application-code repository. Prefer versioned data packs with their own manifests and license notices.
+8. Do not put large upstream datasets into the application-code repository. Prefer versioned data packs with their own manifests and license notices; see [DATA-PACKS.md](docs/DATA-PACKS.md).
 9. Prefer streaming parsers and bounded batches. Do not load multi-gigabyte dumps into memory.
 10. An item stays pending review until its provenance and rights are verified; pending or rejected items must not be presented as approved content.
 
@@ -62,5 +62,7 @@ The importer uses the core 2026 GWN-LMF XML release, not the Plus edition. Keep 
 - Tatoeba: check text and audio separately and preserve author attribution.
 - Arabic WordNet 4.1: resolve the TDM reservation question before automated extraction or redistribution.
 - Open Multilingual Wordnet: inspect the license of each component.
+
+The Kaikki/Wiktionary adapter exists, but its manifest is pending_review. It has been tested with synthetic fixtures only; the full upstream dump has not been imported, and no redistributable Kaikki pack has been approved. See [the notice](data/licenses/KAIKKI-WIKTIONARY-NOTICE.md) and [the pack architecture](docs/DATA-PACKS.md).
 
 This document is a project policy, not legal advice. Re-check upstream terms before every new release or import.

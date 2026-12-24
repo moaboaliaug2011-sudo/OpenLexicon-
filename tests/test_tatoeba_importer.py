@@ -138,12 +138,18 @@ class TatoebaImporterTests(unittest.TestCase):
             with tarfile.open(path, "w:bz2") as archive:
                 archive.addfile(info, io.BytesIO(payload))
 
-        sentences_text = (
-            "101\\teng\\tI run every morning.\\trunner_en\\t2025-01-01\\t2025-02-01\\n"
-            "102\\tara\\tأنا أجري كل صباح.\\trunner_ar\\t2025-01-02\\t2025-02-02\\n"
-        )
+        sentences_text = "\n".join([
+            "\t".join([
+                "101", "eng", "I run every morning.", "runner_en",
+                "2025-01-01", "2025-02-01"
+            ]),
+            "\t".join([
+                "102", "ara", "أنا أجري كل صباح.", "runner_ar",
+                "2025-01-02", "2025-02-02"
+            ])
+        ]) + "\n"
         write_archive(sentences_archive, "sentences_detailed.csv", sentences_text)
-        write_archive(links_archive, "links.csv", "101\\t102\\n")
+        write_archive(links_archive, "links.csv", "\\t".join(["101", "102"]) + "\\n")
 
         result = import_tatoeba(
             sentences_archive, links_archive, self.database, self.tatoeba_manifest)

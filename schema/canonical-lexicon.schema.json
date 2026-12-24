@@ -1,0 +1,256 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/moaboaliaug2011-sudo/OpenLexicon-/blob/main/schema/canonical-lexicon.schema.json",
+  "title": "OpenLexicon Canonical Lexical Dataset",
+  "description": "Versioned, source-aware interchange format for lexical entries. Source provenance is retained at record level; empty definitions are permitted for translation-only source records.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format_version", "dataset", "sources", "entries"],
+  "properties": {
+    "format_version": { "const": 1 },
+    "dataset": { "$ref": "#/$defs/dataset" },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/source" }
+    },
+    "entries": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/entry" }
+    },
+    "metadata": { "type": "object" }
+  },
+  "$defs": {
+    "nonEmptyString": { "type": "string", "minLength": 1, "pattern": "\\S" },
+    "reviewStatus": {
+      "type": "string",
+      "enum": ["raw", "normalized", "needs_review", "approved", "rejected"]
+    },
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dataset_id", "name", "version"],
+      "properties": {
+        "dataset_id": { "$ref": "#/$defs/nonEmptyString" },
+        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "version": { "$ref": "#/$defs/nonEmptyString" },
+        "created_at": { "type": ["string", "null"] },
+        "description": { "type": ["string", "null"] }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "name", "license_id", "license_status"],
+      "properties": {
+        "source_id": { "$ref": "#/$defs/nonEmptyString" },
+        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "source_url": { "type": ["string", "null"] },
+        "dataset_version": { "type": ["string", "null"] },
+        "retrieved_at": { "type": ["string", "null"] },
+        "license_id": { "$ref": "#/$defs/nonEmptyString" },
+        "license_url": { "type": ["string", "null"] },
+        "attribution_text": { "type": ["string", "null"] },
+        "license_status": { "$ref": "#/$defs/nonEmptyString" },
+        "notes": { "type": ["string", "null"] }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id"],
+      "properties": {
+        "source_id": { "$ref": "#/$defs/nonEmptyString" },
+        "source_record_id": { "type": ["string", "null"] },
+        "source_url": { "type": ["string", "null"] },
+        "license_id_override": { "type": ["string", "null"] },
+        "license_url_override": { "type": ["string", "null"] },
+        "attribution_text": { "type": ["string", "null"] },
+        "modifications": { "type": ["string", "null"] },
+        "review_status": { "$ref": "#/$defs/reviewStatus" }
+      }
+    },
+    "translation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["language_code", "text", "source_id"],
+      "properties": {
+        "language_code": { "$ref": "#/$defs/nonEmptyString" },
+        "text": { "$ref": "#/$defs/nonEmptyString" },
+        "nuance_note": { "type": ["string", "null"] },
+        "source_id": { "$ref": "#/$defs/nonEmptyString" },
+        "source_record_id": { "type": ["string", "null"] },
+        "review_status": { "$ref": "#/$defs/reviewStatus" }
+      }
+    },
+    "example": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sentence", "sentence_language", "source_id"],
+      "properties": {
+        "sentence": { "$ref": "#/$defs/nonEmptyString" },
+        "sentence_language": { "$ref": "#/$defs/nonEmptyString" },
+        "translated_sentence": { "type": ["string", "null"] },
+        "translated_language": { "type": ["string", "null"] },
+        "source_id": { "$ref": "#/$defs/nonEmptyString" },
+        "source_record_id": { "type": ["string", "null"] },
+        "source_url": { "type": ["string", "null"] },
+        "attribution_text": { "type": ["string", "null"] },
+        "review_status": { "$ref": "#/$defs/reviewStatus" }
+      }
+    },
+    "relation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["relation_type", "target_lemma", "target_language", "source_id"],
+      "properties": {
+        "relation_type": { "$ref": "#/$defs/nonEmptyString" },
+        "target_lemma": { "$ref": "#/$defs/nonEmptyString" },
+        "target_language": { "$ref": "#/$defs/nonEmptyString" },
+        "nuance_note": { "type": ["string", "null"] },
+        "source_id": { "$ref": "#/$defs/nonEmptyString" },
+        "source_record_id": { "type": ["string", "null"] },
+        "review_status": { "$ref": "#/$defs/reviewStatus" }
+      }
+    },
+    "form": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["form", "normalized_form", "form_type", "source_id"],
+      "properties": {
+        "form": { "$ref": "#/$defs/nonEmptyString" },
+        "normalized_form": { "$ref": "#/$defs/nonEmptyString" },
+        "form_type": { "$ref": "#/$defs/nonEmptyString" },
+        "grammatical_features": { "type": "object" },
+        "source_id": { "$ref": "#/$defs/nonEmptyString" },
+        "source_record_id": { "type": ["string", "null"] },
+        "review_status": { "$ref": "#/$defs/reviewStatus" }
+      }
+    },
+    "pronunciation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id"],
+      "properties": {
+        "ipa": { "type": ["string", "null"] },
+        "variety": { "type": ["string", "null"] },
+        "audio_url": { "type": ["string", "null"] },
+        "source_id": { "$ref": "#/$defs/nonEmptyString" },
+        "source_record_id": { "type": ["string", "null"] },
+        "review_status": { "$ref": "#/$defs/reviewStatus" }
+      }
+    },
+    "collocation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phrase", "language_code", "source_id"],
+      "properties": {
+        "phrase": { "$ref": "#/$defs/nonEmptyString" },
+        "language_code": { "$ref": "#/$defs/nonEmptyString" },
+        "source_id": { "$ref": "#/$defs/nonEmptyString" },
+        "source_record_id": { "type": ["string", "null"] },
+        "review_status": { "$ref": "#/$defs/reviewStatus" }
+      }
+    },
+    "label": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label_type", "label_value", "source_id"],
+      "properties": {
+        "label_type": { "$ref": "#/$defs/nonEmptyString" },
+        "label_value": { "$ref": "#/$defs/nonEmptyString" },
+        "source_id": { "$ref": "#/$defs/nonEmptyString" },
+        "review_status": { "$ref": "#/$defs/reviewStatus" }
+      }
+    },
+    "etymology": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "source_id"],
+      "properties": {
+        "etymology_number": { "type": ["string", "null"] },
+        "ordinal": { "type": "integer", "minimum": 1 },
+        "text": { "$ref": "#/$defs/nonEmptyString" },
+        "source_id": { "$ref": "#/$defs/nonEmptyString" },
+        "source_record_id": { "type": ["string", "null"] },
+        "review_status": { "$ref": "#/$defs/reviewStatus" }
+      }
+    },
+    "synsetReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "external_id"],
+      "properties": {
+        "source_id": { "$ref": "#/$defs/nonEmptyString" },
+        "external_id": { "$ref": "#/$defs/nonEmptyString" },
+        "ili_id": { "type": ["string", "null"] },
+        "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "review_status": { "$ref": "#/$defs/reviewStatus" }
+      }
+    },
+    "syntacticBehaviour": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_id", "external_id"],
+      "properties": {
+        "source_id": { "$ref": "#/$defs/nonEmptyString" },
+        "external_id": { "$ref": "#/$defs/nonEmptyString" },
+        "subcategorization_frame": { "type": ["string", "null"] }
+      }
+    },
+    "sense": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sense_id", "sense_number", "part_of_speech", "definition", "definition_language", "source_id"],
+      "properties": {
+        "sense_id": { "$ref": "#/$defs/nonEmptyString" },
+        "sense_number": { "type": "integer", "minimum": 1 },
+        "part_of_speech": { "$ref": "#/$defs/nonEmptyString" },
+        "definition": { "type": "string" },
+        "definition_language": { "$ref": "#/$defs/nonEmptyString" },
+        "nuance_note": { "type": ["string", "null"] },
+        "source_id": { "$ref": "#/$defs/nonEmptyString" },
+        "source_record_id": { "type": ["string", "null"] },
+        "review_status": { "$ref": "#/$defs/reviewStatus" },
+        "translations": { "type": "array", "items": { "$ref": "#/$defs/translation" } },
+        "examples": { "type": "array", "items": { "$ref": "#/$defs/example" } },
+        "relations": { "type": "array", "items": { "$ref": "#/$defs/relation" } },
+        "collocations": { "type": "array", "items": { "$ref": "#/$defs/collocation" } },
+        "labels": { "type": "array", "items": { "$ref": "#/$defs/label" } },
+        "synset_refs": { "type": "array", "items": { "$ref": "#/$defs/synsetReference" } },
+        "syntactic_behaviours": { "type": "array", "items": { "$ref": "#/$defs/syntacticBehaviour" } },
+        "provenance": { "type": "array", "items": { "$ref": "#/$defs/provenance" } }
+      },
+      "anyOf": [
+        { "properties": { "definition": { "type": "string", "pattern": "\\S" } } },
+        { "properties": { "translations": { "type": "array", "minItems": 1 } } }
+      ]
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entry_id", "language_code", "lemma", "part_of_speech", "source_id", "senses"],
+      "properties": {
+        "entry_id": { "$ref": "#/$defs/nonEmptyString" },
+        "language_code": { "$ref": "#/$defs/nonEmptyString" },
+        "lemma": { "$ref": "#/$defs/nonEmptyString" },
+        "normalized_lemma": { "type": ["string", "null"] },
+        "homograph_number": { "type": "integer", "minimum": 1 },
+        "part_of_speech": { "$ref": "#/$defs/nonEmptyString" },
+        "source_id": { "$ref": "#/$defs/nonEmptyString" },
+        "forms": { "type": "array", "items": { "$ref": "#/$defs/form" } },
+        "pronunciations": { "type": "array", "items": { "$ref": "#/$defs/pronunciation" } },
+        "translations": { "type": "array", "items": { "$ref": "#/$defs/translation" } },
+        "relations": { "type": "array", "items": { "$ref": "#/$defs/relation" } },
+        "etymologies": { "type": "array", "items": { "$ref": "#/$defs/etymology" } },
+        "senses": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/sense" }
+        },
+        "provenance": { "type": "array", "items": { "$ref": "#/$defs/provenance" } }
+      }
+    }
+  }
+}

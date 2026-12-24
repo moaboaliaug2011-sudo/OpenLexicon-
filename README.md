@@ -59,7 +59,7 @@ GitHub Actions checks the data pipeline and unit tests on Ubuntu and Windows acr
 
 ## Import Open English WordNet 2026
 
-The repository includes a streaming importer for the official GWN-LMF XML release. It checkpoints complete lexical entries and preserves intermediate sense/example data in SQLite; an interrupted synset pass can be replayed without repeating the completed lexical-entry pass. Download the core 2026 edition from https://en-word.net/static/english-wordnet-2026.xml.gz, then run:
+The repository includes a streaming importer for the official GWN-LMF XML release. It saves checkpoints after complete lexical-entry batches and, after that pass is complete, after synset-record batches too. An interrupted import resumes from the last committed record in its current phase, while preserving intermediate sense/example data in SQLite. Download the core 2026 edition from https://en-word.net/static/english-wordnet-2026.xml.gz, then run:
 
 ```bat
 python tools\\import_open_english_wordnet.py --input "C:\Dictionaries\\english-wordnet-2026.xml.gz"

@@ -13,11 +13,11 @@ CREATE TABLE IF NOT EXISTS entry_translations (
     source_id TEXT NOT NULL REFERENCES sources(source_id),
     source_record_id TEXT,
     review_status TEXT NOT NULL DEFAULT 'needs_review',
-    UNIQUE(entry_id, language_code, text, source_id)
+    UNIQUE(entry_id, language_code, text, nuance_note, source_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_entry_translations_lookup
-    ON entry_translations(language_code, text, entry_id);
+    ON entry_translations(text, entry_id, language_code);
 
 CREATE TABLE IF NOT EXISTS entry_relations (
     entry_relation_id TEXT PRIMARY KEY,
@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS entry_relations (
     source_id TEXT NOT NULL REFERENCES sources(source_id),
     source_record_id TEXT,
     review_status TEXT NOT NULL DEFAULT 'needs_review',
-    UNIQUE(entry_id, relation_type, target_lemma, source_id)
+    UNIQUE(entry_id, relation_type, target_lemma, nuance_note, source_id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_entry_relations_lookup

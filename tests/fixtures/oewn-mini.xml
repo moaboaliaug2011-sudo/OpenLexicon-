@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE LexicalResource SYSTEM "https://globalwordnet.github.io/schemas/WN-LMF-1.5.dtd">
+<LexicalResource xmlns:dc="https://globalwordnet.github.io/schemas/dc/">
+  <Lexicon id="oewn-test"
+           label="Open English WordNet test fixture"
+           language="en"
+           email="test@example.invalid"
+           license="https://creativecommons.org/licenses/by/4.0/"
+           version="2026">
+    <LexicalEntry id="ewn-run-v">
+      <Lemma writtenForm="run" partOfSpeech="v">
+        <Pronunciation notation="ipa" variety="US">/rʌn/</Pronunciation>
+      </Lemma>
+      <Form writtenForm="runs">
+        <Tag category="penn">VBZ</Tag>
+      </Form>
+      <SyntacticBehaviour id="run-transitive" subcategorizationFrame="Somebody ----s something"/>
+      <Sense id="ewn-run-v-00000001-01" synset="ewn-00000001-v" subcat="run-transitive">
+        <Example language="en">She runs every morning.</Example>
+        <SenseRelation relType="also" target="ewn-walk-v-00000003-01"/>
+      </Sense>
+    </LexicalEntry>
+    <LexicalEntry id="ewn-jog-v">
+      <Lemma writtenForm="jog" partOfSpeech="v"/>
+      <Sense id="ewn-jog-v-00000001-01" synset="ewn-00000001-v"/>
+    </LexicalEntry>
+    <LexicalEntry id="ewn-move-v">
+      <Lemma writtenForm="move" partOfSpeech="v"/>
+      <Sense id="ewn-move-v-00000002-01" synset="ewn-00000002-v"/>
+    </LexicalEntry>
+    <LexicalEntry id="ewn-walk-v">
+      <Lemma writtenForm="walk" partOfSpeech="v"/>
+      <Sense id="ewn-walk-v-00000003-01" synset="ewn-00000003-v"/>
+    </LexicalEntry>
+    <Synset id="ewn-00000001-v" ili="i000001" partOfSpeech="v" lexfile="verb.motion">
+      <Definition>move at a speed faster than a walk</Definition>
+      <Example language="en">The children run in the park.</Example>
+      <SynsetRelation relType="hypernym" target="ewn-00000002-v"/>
+    </Synset>
+    <Synset id="ewn-00000002-v" ili="i000002" partOfSpeech="v" lexfile="verb.motion">
+      <Definition>change location or position</Definition>
+    </Synset>
+    <Synset id="ewn-00000003-v" ili="i000003" partOfSpeech="v" lexfile="verb.motion">
+      <Definition>move at a regular pace by lifting and setting down each foot</Definition>
+    </Synset>
+  </Lexicon>
+</LexicalResource>

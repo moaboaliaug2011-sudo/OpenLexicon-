@@ -9,7 +9,7 @@ A headword may have multiple parts of speech and senses. Translations, examples,
 - schema/schema.sql creates the base SQLite tables.
 - schema/migrations/003_multi_source.sql upgrades the original database to schema version 3.
 - schema/migrations/004_wordnet_details.sql upgrades schema version 3 to version 4.
-- tools/migrate_v03.py applies all outstanding migrations through version 4 without deleting lexical content.
+- tools/migrate_v03.py applies all outstanding migrations through version 5 without deleting lexical content.
 - PRAGMA user_version and schema_migrations track applied versions.
 - Migrations are idempotent; rerunning them on a current database makes no changes.
 
@@ -50,7 +50,7 @@ Legal review and linguistic quality review are separate. An open license does no
 ### Demo JSON
 - data/entries.json contains the small prototype dataset.
 - data/source-manifest.json records the prototype source and its pending license state.
-- tools/import_to_sqlite.py rebuilds the demo database and applies schema v4.
+- tools/import_to_sqlite.py rebuilds the demo database and applies schema v5, including lookup indexes for large local datasets.
 - This importer is intentionally destructive to its output database. Do not run it over a database containing imported datasets or manual edits unless you intend to recreate the database.
 
 ### Open English WordNet 2026
@@ -84,3 +84,7 @@ Tests:
     python -m unittest discover -s tests -v
 
 The generated data/openlexicon.sqlite is a local build artifact and should not be committed.
+
+## Query performance
+
+Migration 005 adds indexes for examples, translations, relations, collocations, forms, synset membership, relation targets, and import batches. The WordNet importer also creates indexes on its temporary staging tables before processing the XML. These indexes avoid repeated full-table scans while the importer resolves synset references and while the API loads the parts of a dictionary entry.

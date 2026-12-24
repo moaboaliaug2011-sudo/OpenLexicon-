@@ -141,12 +141,26 @@ class OpenEnglishWordNetImporterTests(unittest.TestCase):
         ).fetchone()[0], 2)
         db.close()
 
-    def test_max_entries_creates_partial_batch(self):
-        result = import_wordnet_lmf(
+    def test_partial_then_full_import_resolves_external_relation_targets(self):
+        partial = import_wordnet_lmf(
             self.input_xml, self.database, self.manifest_path, max_entries=1)
-        self.assertEqual(result["lexical_entries_seen"], 1)
-        self.assertEqual(result["status"], "completed_partial")
-        self.assertGreaterEqual(result["senses_added"], 1)
+        self.assertEqual(partial["lexical_entries_seen"], 1)
+        self.assertEqual(partial["status"], "completed_partial")
+        self.assertGreaterEqual(partial["senses_added"], 1)
+
+        complete = import_wordnet_lmf(self.input_xml, self.database, self.manifest_path)
+        self.assertEqual(complete["status"], "completed")
+        db = sqlite3.connect(self.database)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM sense_relations WHERE relation_type='also' "
+            "AND target_sense_id IS NOT NULL").fetchone()[0], 1)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM semantic_relations WHERE relation_type='hypernym' "
+            "AND target_synset_id IS NOT NULL").fetchone()[0], 1)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM senses WHERE source_id='open-english-wordnet-2026-test'"
+        ).fetchone()[0], 4)
+        db.close()
 
     def tearDown(self):
         shutil.rmtree(self.temp)

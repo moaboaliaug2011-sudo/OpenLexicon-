@@ -11,7 +11,8 @@ A headword may have multiple parts of speech and senses. Translations, examples,
 - schema/migrations/004_wordnet_details.sql upgrades schema version 3 to version 4.
 - schema/migrations/005_query_indexes.sql upgrades schema version 4 to version 5.
 - schema/migrations/006_bilingual_examples.sql upgrades schema version 5 to version 6.
-- schema/migrations/007_entry_level_lexical_data.sql upgrades schema version 6 to version 7.\n- schema/migrations/008_import_batch_reporting.sql upgrades schema version 7 to version 8 with persistent normalized import reports and issue samples.
+- schema/migrations/007_entry_level_lexical_data.sql upgrades schema version 6 to version 7.
+- schema/migrations/008_import_batch_reporting.sql upgrades schema version 7 to version 8 with persistent normalized import reports and issue samples.
 - tools/migrate_v03.py applies all outstanding migrations through version 8 without deleting lexical content.
 - PRAGMA user_version and schema_migrations track applied versions.
 - Migrations are idempotent; rerunning them on a current database makes no changes.
@@ -30,7 +31,9 @@ A headword may have multiple parts of speech and senses. Translations, examples,
 | entry_syntactic_behaviours | Links syntactic frames to lexical entries. |
 | sense_syntactic_behaviours | Links syntactic frames to specific senses. |
 | record_provenance | Stores item-level source references, license overrides, attribution, modifications, and review state. |
-| import_batches | Records each importer run, counts, and completion state. |\n| import_batch_reports | Stores one versioned, normalized JSON report per import batch. |\n| import_batch_issues | Stores bounded samples of warnings/errors with issue codes and source-record references. |
+| import_batches | Records each importer run, counts, and completion state. |
+| import_batch_reports | Stores one versioned, normalized JSON report per import batch. |
+| import_batch_issues | Stores bounded samples of warnings/errors with issue codes and source-record references. |
 | schema_migrations | Records applied schema migrations. |
 | bilingual_examples | Stores linked English-Arabic sentence pairs separately from sense-specific examples, with per-sentence IDs, URLs, contributors, and review state. |
 | bilingual_example_terms | Stores normalized searchable terms for matching bilingual sentence pairs to headwords and inflected forms. |
@@ -61,7 +64,9 @@ Legal review and linguistic quality review are separate. An open license does no
 - `tools/validate_lexical_json.py --input path/to/dataset.json` checks the version 1 contract, required fields, source references, unique entry/sense IDs, valid sense numbering, and supported review states. It uses only the Python standard library and can emit `--json-report report.json`.
 - `tools/validate_database.py --database data/openlexicon.sqlite` performs read-only checks for schema v8, required tables/columns, SQLite integrity, foreign-key consistency, required lexical content, provenance references, grammatical-feature JSON, and repeated-headword review candidates. It does not automatically merge headwords or homographs.
 - `tools/review_duplicates.py --database data/openlexicon.sqlite --json-report duplicate-review.json` compares entries that share a normalized headword across multiple sources. It scores part-of-speech, definition, translation, and shared ILI evidence, and reports divergent glosses connected by the same ILI as conflict suspects. The score is only a review-priority signal; no entries or senses are merged or modified.
-- `tools/import_reporting.py` defines the version 1 report contract, writes JSON reports atomically, persists report JSON and sampled issues, and reads recent report history. Unmeasured counters are `null`, not falsely reported as zero. Issue samples are capped at 50 per batch; aggregate counters remain in the report.\n- `tools/list_import_reports.py --database data/openlexicon.sqlite --limit 20` prints recent batches; add `--output reports/recent-imports.json` to export their history.\n- The demo validator `tools/validate_data.py` remains a focused check for the original demonstration JSON input; it is not a substitute for validating an imported SQLite database.
+- `tools/import_reporting.py` defines the version 1 report contract, writes JSON reports atomically, persists report JSON and sampled issues, and reads recent report history. Unmeasured counters are `null`, not falsely reported as zero. Issue samples are capped at 50 per batch; aggregate counters remain in the report.
+- `tools/list_import_reports.py --database data/openlexicon.sqlite --limit 20` prints recent batches; add `--output reports/recent-imports.json` to export their history.
+- The demo validator `tools/validate_data.py` remains a focused check for the original demonstration JSON input; it is not a substitute for validating an imported SQLite database.
 
 ## Importers
 

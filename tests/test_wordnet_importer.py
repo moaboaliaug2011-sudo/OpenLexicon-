@@ -175,6 +175,7 @@ class OpenEnglishWordNetImporterTests(unittest.TestCase):
         complete = import_wordnet_lmf(self.input_xml, self.database, self.manifest_path,
                                        commit_every=1)
         self.assertEqual(complete["status"], "completed")
+        self.assertEqual(complete["resumed_from_entry"], 1)
         db = sqlite3.connect(self.database)
         self.assertEqual(db.execute(
             "SELECT COUNT(*) FROM sense_relations WHERE relation_type='also' "

@@ -158,7 +158,22 @@ class OpenEnglishWordNetImporterTests(unittest.TestCase):
         self.assertEqual(partial["status"], "completed_partial")
         self.assertGreaterEqual(partial["senses_added"], 1)
 
-        complete = import_wordnet_lmf(self.input_xml, self.database, self.manifest_path)
+        db = sqlite3.connect(self.database)
+        lexical_checkpoint = db.execute(
+            "SELECT cursor_value,state_json FROM import_checkpoints "
+            "WHERE importer_name='openlexicon-oewn-lmf' "
+            "AND phase='wordnet-lexical-entries'"
+        ).fetchone()
+        self.assertIsNotNone(lexical_checkpoint)
+        self.assertEqual(lexical_checkpoint[0], "1")
+        self.assertFalse(json.loads(lexical_checkpoint[1])["complete"])
+        self.assertGreater(db.execute(
+            "SELECT COUNT(*) FROM wordnet_pending_senses"
+        ).fetchone()[0], 0)
+        db.close()
+
+        complete = import_wordnet_lmf(self.input_xml, self.database, self.manifest_path,
+                                       commit_every=1)
         self.assertEqual(complete["status"], "completed")
         db = sqlite3.connect(self.database)
         self.assertEqual(db.execute(
@@ -170,6 +185,15 @@ class OpenEnglishWordNetImporterTests(unittest.TestCase):
         self.assertEqual(db.execute(
             "SELECT COUNT(*) FROM senses WHERE source_id='open-english-wordnet-2026-test'"
         ).fetchone()[0], 4)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM import_checkpoints WHERE importer_name='openlexicon-oewn-lmf'"
+        ).fetchone()[0], 0)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM wordnet_pending_senses"
+        ).fetchone()[0], 0)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM wordnet_pending_sense_relations"
+        ).fetchone()[0], 0)
         db.close()
 
     def test_same_source_homographs_keep_distinct_external_ids(self):

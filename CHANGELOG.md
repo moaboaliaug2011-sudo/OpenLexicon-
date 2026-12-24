@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — v0.6 FreeDict English-Arabic TEI importer
+## Unreleased\n- Added schema migration 008 with persistent normalized import-batch reports and bounded issue samples.\n- Added a shared report format for WordNet, Kaikki, FreeDict, and Tatoeba, with JSON export and recent-history inspection. — v0.6 FreeDict English-Arabic TEI importer
 - Added a Python 3.8+ streaming TEI importer for both pinned FreeDict English-Arabic and Arabic-English edition 0.6.3 sources.
 - Preserved each TEI sense and its Arabic translation; did not invent English definitions or parts of speech absent from the source.
 - Added source-blob verification, direction-aware language codes, header and headword/sense-count checks, deterministic IDs, provenance, partial imports, and idempotent reruns.

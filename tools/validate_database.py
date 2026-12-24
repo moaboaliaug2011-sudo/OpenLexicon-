@@ -11,7 +11,7 @@ from collections import defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DATABASE = os.path.join(ROOT, "data", "openlexicon.sqlite")
-EXPECTED_SCHEMA_VERSION = 9
+EXPECTED_SCHEMA_VERSION = 10
 EXPECTED_TABLES = set((
     "sources", "entries", "pronunciations", "senses", "translations", "examples",
     "relations", "collocations", "tags", "sense_tags", "import_runs",
@@ -20,7 +20,10 @@ EXPECTED_TABLES = set((
     "syntactic_behaviours", "entry_syntactic_behaviours",
     "sense_syntactic_behaviours", "bilingual_examples", "bilingual_example_terms",
     "entry_translations", "entry_relations", "entry_etymologies",
-    "import_batch_reports", "import_batch_issues", "import_checkpoints"
+    "import_batch_reports", "import_batch_issues", "import_checkpoints",
+    "wordnet_pending_senses", "wordnet_pending_sense_relations",
+    "wordnet_pending_examples", "wordnet_pending_synset_examples",
+    "tatoeba_import_staging_sentences"
 ))
 REQUIRED_COLUMNS = {
     "sources": ("source_id", "name", "license_id", "license_status"),
@@ -37,7 +40,12 @@ REQUIRED_COLUMNS = {
     "import_batch_issues": ("issue_id", "batch_id", "severity", "issue_code", "message", "created_at"),
     "import_checkpoints": ("checkpoint_id", "importer_name", "source_id", "dataset_version",
                            "phase", "input_signature", "cursor_value", "status",
-                           "state_json", "updated_at")
+                           "state_json", "updated_at"),
+    "wordnet_pending_senses": ("stage_key", "external_sense_id", "entry_id", "synset_external_id"),
+    "wordnet_pending_sense_relations": ("stage_key", "source_external_id", "target_external_id", "relation_type"),
+    "wordnet_pending_examples": ("stage_key", "owner_type", "owner_external_id", "ordinal", "sentence"),
+    "wordnet_pending_synset_examples": ("stage_key", "synset_external_id", "ordinal", "sentence"),
+    "tatoeba_import_staging_sentences": ("stage_key", "sentence_id", "language_code", "sentence", "username")
 }
 REVIEW_STATES = set(("raw", "normalized", "needs_review", "approved", "rejected"))
 
@@ -128,7 +136,9 @@ def validate_database(database_path, expected_schema=EXPECTED_SCHEMA_VERSION):
             "sources", "entries", "senses", "translations", "examples", "forms",
             "synsets", "semantic_relations", "sense_relations", "bilingual_examples",
             "entry_translations", "entry_relations", "entry_etymologies", "record_provenance",
-            "import_batches", "import_checkpoints"
+            "import_batches", "import_checkpoints", "wordnet_pending_senses",
+            "wordnet_pending_sense_relations", "wordnet_pending_examples",
+            "wordnet_pending_synset_examples", "tatoeba_import_staging_sentences"
         )
         for table in count_tables:
             if table in existing_tables:

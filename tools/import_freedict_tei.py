@@ -16,6 +16,11 @@ import sqlite3
 import sys
 import xml.etree.ElementTree as ET
 
+try:
+    from tools.import_reporting import build_import_report, persist_import_report, write_import_report
+except ImportError:
+    from import_reporting import build_import_report, persist_import_report, write_import_report
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DATABASE = os.path.join(ROOT, "data", "openlexicon.sqlite")
 DEFAULT_MANIFEST = os.path.join(ROOT, "data", "manifests", "freedict-eng-ara-0.6.3.json")
@@ -382,12 +387,33 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
                  completed_at, os.path.basename(input_path),
                  stats["entries_inserted"], stats["senses_inserted"]))
             connection.commit()
-        except Exception:
+        except Exception as exc:
             connection.rollback()
+            failed_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
             connection.execute(
                 "UPDATE import_batches SET status=?,completed_at=?,error_count=? WHERE batch_id=?",
-                ("failed", datetime.datetime.now(datetime.timezone.utc).isoformat(), 1, batch_id))
+                ("failed", failed_at, max(1, stats["invalid_entries"]), batch_id))
+            failed_report = build_import_report(
+                IMPORTER_NAME, IMPORTER_VERSION, source_id, manifest["dataset_version"],
+                batch_id, "failed", started_at, failed_at, [input_path],
+                counts={
+                    "records_seen": stats["entries_seen"],
+                    "records_processed": stats["entries_processed"],
+                    "records_inserted": stats["entries_inserted"],
+                    "records_skipped": stats["entries_skipped"],
+                    "records_invalid": stats["invalid_entries"]
+                },
+                metrics={
+                    "senses_seen": stats["senses_seen"],
+                    "senses_inserted": stats["senses_inserted"],
+                    "translations_inserted": stats["translations_inserted"]
+                },
+                issues=[{"issue_code": "freedict_import_failed", "message": str(exc)}],
+                error=str(exc),
+                metadata={"header": stats["header"]})
+            persist_import_report(connection, failed_report)
             connection.commit()
+            write_import_report(report_path, failed_report)
             raise
         finally:
             tei_handle.close()
@@ -396,10 +422,30 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
         stats["importer_version"] = IMPORTER_VERSION
         stats["headword_language_code"] = headword_language_code
         stats["translation_language_code"] = translation_language_code
-        if report_path:
-            with open(report_path, "w", encoding="utf-8") as report:
-                json.dump(stats, report, ensure_ascii=False, indent=2, sort_keys=True)
-                report.write("\n")
+        normalized_report = build_import_report(
+            IMPORTER_NAME, IMPORTER_VERSION, source_id, manifest["dataset_version"],
+            batch_id, status, started_at, completed_at, [input_path],
+            counts={
+                "records_seen": stats["entries_seen"],
+                "records_processed": stats["entries_processed"],
+                "records_inserted": stats["entries_inserted"],
+                "records_skipped": stats["entries_skipped"],
+                "records_invalid": stats["invalid_entries"],
+                "records_duplicate": None,
+                "records_unresolved": None
+            },
+            metrics={
+                "senses_seen": stats["senses_seen"],
+                "senses_inserted": stats["senses_inserted"],
+                "translations_inserted": stats["translations_inserted"],
+                "headword_language_code": headword_language_code,
+                "translation_language_code": translation_language_code
+            },
+            issues=stats["errors"],
+            metadata={"header": stats["header"]})
+        persist_import_report(connection, normalized_report)
+        connection.commit()
+        write_import_report(report_path, normalized_report)
         return stats
     finally:
         connection.close()

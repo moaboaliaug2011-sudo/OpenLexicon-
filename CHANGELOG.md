@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — v0.3 multi-source data foundation
+- Added a versioned SQLite migration that preserves existing dictionary records.
+- Added multiple source links per entry and item-level provenance/license overrides.
+- Added lexical forms with grammatical-feature metadata and morphology-aware search/display.
+- Added synset and typed semantic-relation tables for WordNet-style data.
+- Added import-batch tracking and schema migration records.
+- Updated entry identity to distinguish homographs by part of speech.
+- Added migration preservation, idempotency, and morphology API tests.
+- The demo import command now migrates its rebuilt database to schema v3.
+
 ## Unreleased — Open lexical data research
 - Added an Arabic research report comparing dictionary benchmarks and open lexical data sources.
 - Recorded source sizes, formats, licenses, attribution requirements, and quality limitations for Kaikki/Wiktionary, Open English WordNet, Arabic WordNet, FreeDict, Tatoeba, Wikidata Lexemes, and Open Multilingual Wordnet.

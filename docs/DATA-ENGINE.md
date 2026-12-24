@@ -16,7 +16,7 @@ A headword may have multiple parts of speech and senses. Translations, examples,
 - PRAGMA user_version and schema_migrations track applied versions.
 - Migrations are idempotent; rerunning them on a current database makes no changes.
 
-## v0.3/v0.4 tables
+## Extended tables
 
 | Table | Purpose |
 |---|---|
@@ -89,6 +89,7 @@ Legal review and linguistic quality review are separate. An open license does no
 - Forms, usage/topic/category labels, English examples, and IPA text are imported. Audio URLs are excluded pending item-level rights review.
 - The importer uses deterministic record fingerprints when a permanent upstream record identifier is unavailable, retains source URLs, supports limited trials and JSON reports, and is idempotent for a fixed source snapshot.
 - Tests use synthetic records only. The full upstream dump has not been imported into the project and no Kaikki-derived data pack is approved for release.
+
 ### Import batch behavior
 The WordNet adapter creates an import_batches record with status completed or completed_partial. It retains source IDs and item-level provenance. Unresolved relation targets are kept as upstream IDs and are resolved when the target arrives in a later import.
 
@@ -112,6 +113,12 @@ Import Tatoeba text pairs:
 
 Run a small Tatoeba trial (the complete detailed-sentences file is still staged first):
     python tools\import_tatoeba.py --sentences "C:\Dictionaries\sentences_detailed.tar.bz2" --links "C:\Dictionaries\links.tar.bz2" --max-pairs 500
+
+Import a limited Kaikki JSONL trial (the compressed upstream file must be downloaded separately):
+
+    python tools/import_kaikki.py --input "C:\\Dictionaries\\raw-wiktextract-data.jsonl.gz" --max-records 1000 --report "kaikki-trial-report.json"
+
+Run the full Kaikki pass by removing --max-records. The source is pending rights review; do not redistribute its output until its notice and license obligations have been reviewed.
 
 Tests:
     python -m unittest discover -s tests -v

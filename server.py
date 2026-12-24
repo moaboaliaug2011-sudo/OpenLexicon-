@@ -78,7 +78,7 @@ def entry_payload(connection, entry_id):
             "SELECT be.example_pair_id,be.english_sentence_id,be.arabic_sentence_id,"
             "be.english_url,be.arabic_url,be.english_text,be.arabic_text,"
             "be.english_author,be.arabic_author,be.review_status,"
-            "s.name AS source_name,s.license_id,s.license_status "
+            "s.name AS source_name,s.license_id,s.license_url,s.license_status "
             "FROM bilingual_examples be JOIN sources s ON s.source_id=be.source_id "
             "WHERE be.review_status<>'rejected' AND EXISTS ("
             "SELECT 1 FROM bilingual_example_terms bet "

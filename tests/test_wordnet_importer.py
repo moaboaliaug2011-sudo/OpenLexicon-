@@ -1,0 +1,147 @@
+import gzip
+import json
+import os
+import shutil
+import sqlite3
+import tempfile
+import unittest
+
+from tools.import_to_sqlite import import_dataset
+from tools.migrate_v03 import migrate_database
+from tools.import_open_english_wordnet import import_wordnet_lmf
+
+
+class OpenEnglishWordNetImporterTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.mkdtemp(prefix="openlex-oewn-test-")
+        root = os.path.dirname(os.path.dirname(__file__))
+        self.database = os.path.join(self.temp, "openlexicon.sqlite")
+        self.schema = os.path.join(root, "schema", "schema.sql")
+        self.migration_v3 = os.path.join(root, "schema", "migrations", "003_multi_source.sql")
+        self.migration_v4 = os.path.join(root, "schema", "migrations", "004_wordnet_details.sql")
+        self.input_xml = os.path.join(self.temp, "mini-wordnet.xml")
+        self.input_gz = os.path.join(self.temp, "mini-wordnet.xml.gz")
+        self.manifest_path = os.path.join(self.temp, "manifest.json")
+        entries_path = os.path.join(self.temp, "entries.json")
+        base_manifest_path = os.path.join(self.temp, "base-manifest.json")
+
+        entries = [{
+            "word": "run", "part_of_speech": "verb",
+            "senses": [{
+                "definition": "To move quickly on foot.",
+                "arabic": ["يجري"],
+                "examples": [{"en": "I run.", "ar": "أنا أجري."}]
+            }]
+        }]
+        base_manifest = {
+            "source_id": "legacy-demo", "name": "Legacy demo",
+            "license_id": "PENDING_REVIEW", "license_status": "pending_review"
+        }
+        wordnet_manifest = {
+            "source_id": "open-english-wordnet-2026-test",
+            "name": "Open English WordNet 2026 test fixture",
+            "source_url": "https://en-word.net/",
+            "dataset_version": "2026",
+            "retrieved_at": None,
+            "license_id": "CC-BY-4.0+WordNet-3.1-notice",
+            "license_url": "https://github.com/globalwordnet/english-wordnet/blob/2026-edition/LICENSE.md",
+            "attribution_text": "Attribution to the Open English WordNet team and Princeton WordNet 3.1; modified by OpenLexicon.",
+            "license_status": "approved",
+            "notes": "Synthetic test fixture; no full upstream data is bundled."
+        }
+        with open(entries_path, "w", encoding="utf-8") as handle:
+            json.dump(entries, handle, ensure_ascii=False)
+        with open(base_manifest_path, "w", encoding="utf-8") as handle:
+            json.dump(base_manifest, handle, ensure_ascii=False)
+        with open(self.manifest_path, "w", encoding="utf-8") as handle:
+            json.dump(wordnet_manifest, handle, ensure_ascii=False)
+
+        import_dataset(entries_path, base_manifest_path, self.schema, self.database)
+        migrate_database(self.database, self.migration_v3, self.migration_v4)
+
+        xml = os.path.join(root, "tests", "fixtures", "oewn-mini.xml")
+        shutil.copyfile(xml, self.input_xml)
+        with open(self.input_xml, "rb") as src, gzip.open(self.input_gz, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+
+    def test_stream_imports_entries_senses_forms_and_wordnet_graph(self):
+        result = import_wordnet_lmf(self.input_gz, self.database, self.manifest_path)
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["lexical_entries_seen"], 4)
+        self.assertEqual(result["entries_created"], 3)
+        self.assertEqual(result["synsets_seen"], 3)
+        self.assertEqual(result["senses_added"], 4)
+        self.assertGreaterEqual(result["relations_added"], 3)
+
+        db = sqlite3.connect(self.database)
+        db.row_factory = sqlite3.Row
+        run = db.execute(
+            "SELECT entry_id FROM entries WHERE language_code='en' "
+            "AND normalized_lemma='run' AND part_of_speech='verb'").fetchone()
+        self.assertIsNotNone(run)
+        run_id = run["entry_id"]
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM entry_sources WHERE entry_id=? AND source_id=?",
+            (run_id, "open-english-wordnet-2026-test")).fetchone()[0], 1)
+
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM forms WHERE entry_id=? AND normalized_form='runs'",
+            (run_id,)).fetchone()[0], 1)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM pronunciations WHERE entry_id=? AND ipa='/rʌn/'",
+            (run_id,)).fetchone()[0], 1)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM synsets WHERE source_id=? AND ili_id IS NOT NULL",
+            ("open-english-wordnet-2026-test",)).fetchone()[0], 3)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM semantic_relations WHERE relation_type='hypernym' "
+            "AND target_synset_id IS NOT NULL").fetchone()[0], 1)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM sense_relations WHERE relation_type='also' "
+            "AND target_sense_id IS NOT NULL").fetchone()[0], 1)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM syntactic_behaviours").fetchone()[0], 1)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM sense_syntactic_behaviours").fetchone()[0], 1)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM examples ex JOIN senses se ON se.sense_id=ex.sense_id "
+            "JOIN entries en ON en.entry_id=se.entry_id "
+            "WHERE en.normalized_lemma='run' AND ex.sentence='The children run in the park.'"
+        ).fetchone()[0], 1)
+        self.assertGreaterEqual(db.execute(
+            "SELECT COUNT(*) FROM relations WHERE relation_type='synonym' AND target_lemma='jog'"
+        ).fetchone()[0], 1)
+        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+        db.close()
+
+    def test_import_is_idempotent_and_does_not_replace_existing_data(self):
+        first = import_wordnet_lmf(self.input_xml, self.database, self.manifest_path)
+        second = import_wordnet_lmf(self.input_xml, self.database, self.manifest_path)
+        self.assertEqual(first["senses_added"], 4)
+        self.assertEqual(second["senses_added"], 0)
+        db = sqlite3.connect(self.database)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM senses WHERE source_id='legacy-demo'").fetchone()[0], 1)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM senses WHERE source_id='open-english-wordnet-2026-test'").fetchone()[0], 4)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM examples WHERE source_id='open-english-wordnet-2026-test'"
+        ).fetchone()[0], 5)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM import_batches WHERE source_id='open-english-wordnet-2026-test'"
+        ).fetchone()[0], 2)
+        db.close()
+
+    def test_max_entries_creates_partial_batch(self):
+        result = import_wordnet_lmf(
+            self.input_xml, self.database, self.manifest_path, max_entries=1)
+        self.assertEqual(result["lexical_entries_seen"], 1)
+        self.assertEqual(result["status"], "completed_partial")
+        self.assertGreaterEqual(result["senses_added"], 1)
+
+    def tearDown(self):
+        shutil.rmtree(self.temp)
+
+
+if __name__ == "__main__":
+    unittest.main()

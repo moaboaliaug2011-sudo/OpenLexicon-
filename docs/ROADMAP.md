@@ -17,6 +17,13 @@
 - [x] Add direct lookup for saved words
 - [x] Add CI checks for validation, imports, and tests on Python 3.8 and 3.11
 
+## v0.2.1 — Platform compatibility
+- [x] Document Windows 10/11 and Linux support
+- [x] Keep Python 3.8 source compatibility for legacy Windows 7 use
+- [x] Add Python 3.13, 3.14, and 3.15 to the test matrix
+- [x] Run the automated data and unit-test pipeline on Windows and Ubuntu
+- [x] Improve the Windows launcher and minimum-version check
+
 ## v0.3 — Lexical quality and content
 - [ ] Add a documented canonical JSON schema
 - [ ] Add source-specific adapters for approved open datasets

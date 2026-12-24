@@ -104,6 +104,7 @@ The manifest is deliberately marked `pending_review`. Do not redistribute a Kaik
 - IPA and pronunciation-variety metadata where supplied.
 - Examples with translations.
 - General bilingual Tatoeba examples with per-contributor attribution and license links.
+- Entry-level translations, etymologies, and word-level relations kept separate from sense-specific data.
 - Sense-specific synonyms, antonyms, collocations, and usage labels.
 - Local favorites stored in the browser and independently retrievable.
 - Responsive interface.
@@ -113,7 +114,7 @@ The manifest is deliberately marked `pending_review`. Do not redistribute a Kaik
 
 The sample entries are demonstration content, not copied from U-Dictionary, Oxford, Cambridge, Collins, or other proprietary dictionaries. Their data-license status is explicitly marked PENDING_REVIEW; do not redistribute them as an approved standalone dataset until reviewed.
 
-Third-party data must not be imported until the exact release license, attribution, and share-alike conditions have been checked. See DATA-SOURCES.md and docs/DATA-ENGINE.md. The MIT license for application code does not automatically apply to datasets or audio.
+Third-party data must not be imported until the exact release license, attribution, and share-alike conditions have been checked. See DATA-SOURCES.md, docs/DATA-ENGINE.md, and the planned in-app offline pack design in docs/DATA-PACKS.md. The MIT license for application code does not automatically apply to datasets or audio.
 
 ## Project structure
 

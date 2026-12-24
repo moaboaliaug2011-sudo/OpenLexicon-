@@ -1,4 +1,4 @@
-name: Data quality
+name: Data quality and compatibility
 
 on:
   push:
@@ -8,19 +8,23 @@ on:
 
 jobs:
   validate-and-test:
-    runs-on: ubuntu-22.04
+    name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.8", "3.11"]
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.8", "3.11", "3.13", "3.14", "3.15"]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
+      - name: Show runtime
+        run: python --version
       - name: Validate demo dataset
         run: python tools/validate_data.py
       - name: Build normalized SQLite database
-        run: python tools/import_to_sqlite.py --output ${{ runner.temp }}/openlexicon.sqlite
+        run: python tools/import_to_sqlite.py --output "${{ runner.temp }}/openlexicon.sqlite"
       - name: Run unit tests
         run: python -m unittest discover -s tests -v

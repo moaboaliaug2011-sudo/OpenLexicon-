@@ -44,7 +44,7 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
 .entry{border:1px solid var(--line);background:linear-gradient(145deg,#14243a,#101d30);border-radius:17px;padding:19px 20px;box-shadow:0 8px 24px #0002}
 .entryhead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .wordwrap{min-width:0}
-.word{direction:ltr;text-align:left;font-size:26px;line-height:1.25;font-weight:800;letter-spacing:.2px}
+.word{direction:ltr;text-align:left;font-size:26px;line-height:1.25;font-weight:800;letter-spacing:.2px}.word[dir="rtl"]{direction:rtl;text-align:right}.translation-language{font-size:10px;color:#9fb8d1;margin-inline-end:5px}
 .entrymeta{direction:ltr;text-align:left;color:var(--muted);font-size:12px;margin-top:5px}
 .iconbtn{background:transparent;border:1px solid #344c6c;color:#a9bfd8;border-radius:10px;padding:7px 10px;font-size:13px}
 .iconbtn.saved{border-color:#9b804b;color:#ffda93;background:#4b3a1a55}
@@ -218,13 +218,18 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
     return labels[type] || type;
   }
 
+  function languageLabel(code) {
+    var labels = {ar: "العربية", en: "الإنجليزية", fr: "الفرنسية", de: "الألمانية"};
+    return labels[code] || (code ? code.toUpperCase() : "لغة غير محددة");
+  }
+
   function partOfSpeechLabel(value) {
     if (!value || value === "other") return "غير محدد في المصدر";
     return value;
   }
 
   function renderSense(sense) {
-    var translations = sense.translations.filter(function (item) { return item.language_code === "ar"; });
+    var translations = sense.translations || [];
     var examples = sense.examples.map(function (example) {
       return '<div class="example"><div class="example-en">' + escapeHtml(example.sentence) +
         '</div>' + (example.translated_sentence ? '<div class="example-ar">' + escapeHtml(example.translated_sentence) + '</div>' : '') +
@@ -271,7 +276,9 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
       (sense.definition ? '<p class="definition">' + escapeHtml(sense.definition) + '</p>' :
         '<p class="source-note">المصدر لا يوفّر تعريفًا شارحًا لهذا المعنى؛ يعرض المقابل المباشر فقط.</p>') +
       '<div class="translations">' + (translations.length ? translations.map(function (item) {
-        return '<span class="translation">' + escapeHtml(item.text) + '</span>';
+        return '<span class="translation" lang="' + escapeHtml(item.language_code) + '">' +
+          '<span class="translation-language">' + escapeHtml(languageLabel(item.language_code)) + '</span>' +
+          escapeHtml(item.text) + '</span>';
       }).join("") : '<span class="pill">لا توجد ترجمة عربية مسجلة</span>') + '</div>' +
       (examples ? '<div class="sectionlabel">أمثلة الاستخدام</div>' + examples : '') +
       renderRelationGroup(sense.relations, "synonym", "مرادفات مرتبطة بهذا المعنى") +
@@ -299,14 +306,14 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
         return '<button type="button" class="relation" data-search-word="' + escapeHtml(item.form) +
           '" title="' + escapeHtml(item.form_type) + '">' + escapeHtml(item.form) + '</button>';
       }).join(" · ") + '</div>' : '';
-    var entryTranslations = (entry.entry_translations || []).filter(function (item) {
-      return item.language_code === "ar";
-    });
+    var entryTranslations = entry.entry_translations || [];
     var entryTranslationsBlock = entryTranslations.length ?
       '<div class="sectionlabel">ترجمات عامة للكلمة — غير مرتبطة بمعنى بعينه</div><div class="translations">' +
       entryTranslations.map(function (item) {
-        return '<span class="translation" title="' + escapeHtml(item.source_name || "مصدر غير محدد") +
-          '">' + escapeHtml(item.text) + '</span>';
+        return '<span class="translation" lang="' + escapeHtml(item.language_code) +
+          '" title="' + escapeHtml(item.source_name || "مصدر غير محدد") + '">' +
+          '<span class="translation-language">' + escapeHtml(languageLabel(item.language_code)) + '</span>' +
+          escapeHtml(item.text) + '</span>';
       }).join("") + '</div>' : '';
     var entryRelations = entry.entry_relations || [];
     var entryRelationsBlock = entryRelations.length ?
@@ -343,8 +350,10 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
           ' · ' + escapeHtml(reviewLabel) + '</div></div>';
       }).join("") : '';
     return '<article class="entry"><div class="entryhead"><div class="wordwrap">' +
-      '<div class="word">' + escapeHtml(entry.word) + '</div>' +
-      '<div class="entrymeta">' + escapeHtml(partOfSpeechLabel(entry.part_of_speech)) +
+      '<div class="word" dir="' + (entry.language === "ar" ? "rtl" : "ltr") + '">' +
+      escapeHtml(entry.word) + '</div>' +
+      '<div class="entrymeta">' + escapeHtml(languageLabel(entry.language)) + ' · ' +
+      escapeHtml(partOfSpeechLabel(entry.part_of_speech)) +
       (pronunciation ? ' · ' + escapeHtml(pronunciation) : '') + '</div></div>' +
       '<button type="button" class="iconbtn ' + (favorite ? 'saved' : '') +
       '" data-favorite="' + escapeHtml(entry.entry_id) + '" aria-pressed="' + favorite + '">' +

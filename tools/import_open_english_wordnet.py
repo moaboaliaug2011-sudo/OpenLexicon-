@@ -537,6 +537,10 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                      external_synset_id, relation.attrib.get("note"), "needs_review"))
                 if cursor.rowcount:
                     relation_inserted += 1
+                    record_provenance(
+                        connection, "semantic_relation", relation_id, source_id,
+                        external_synset_id, review_status="needs_review",
+                        modifications="Imported typed WordNet synset relation.")
 
             example_ordinal = 0
             for example in children(synset_element, "Example"):
@@ -553,7 +557,7 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
         next_sense_numbers = {}
         pending_rows = connection.execute(
             "SELECT external_sense_id,entry_id,synset_external_id,ordinal,subcat "
-            "FROM wn_pending_senses ORDER BY entry_id,ordinal").fetchall()
+            "FROM wn_pending_senses ORDER BY entry_id,ordinal")
         for pending in pending_rows:
             external_sense_id = pending["external_sense_id"]
             entry_id = pending["entry_id"]
@@ -661,6 +665,15 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                  relation["note"], "needs_review"))
             if cursor.rowcount:
                 relation_inserted += 1
+                record_provenance(
+                    connection, "sense_relation", relation_id, source_id,
+                    relation["source_external_id"], review_status="needs_review",
+                    modifications="Imported typed WordNet sense relation.")
+            if target_exists:
+                connection.execute(
+                    "UPDATE sense_relations SET target_sense_id=? "
+                    "WHERE relation_id=? AND target_sense_id IS NULL",
+                    (target_sense_id, relation_id))
 
         # Resolve graph edges after all imported synsets are present.
         connection.execute(
@@ -679,7 +692,7 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             "JOIN senses right_sense_row ON right_sense_row.sense_id=right_sense.sense_id "
             "JOIN entries right_entry ON right_entry.entry_id=right_sense_row.entry_id "
             "WHERE left_sense.source_id=? AND right_entry.lemma<>''",
-            (source_id,)).fetchall()
+            (source_id,))
         for row in synonym_rows:
             relation_id = "rel-" + stable_id(
                 row["source_sense"], "synonym", row["target_lemma"], source_id)
@@ -691,6 +704,10 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                  row["target_lemma"], language, "Same Open English WordNet synset.", source_id))
             if cursor.rowcount:
                 relation_inserted += 1
+                record_provenance(
+                    connection, "relation", relation_id, source_id,
+                    row["target_lemma"], review_status="needs_review",
+                    modifications="Synonym inferred from shared Open English WordNet synset membership.")
 
         completed_at = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
         records_seen = entry_seen + synset_seen

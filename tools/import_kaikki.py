@@ -483,7 +483,10 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
     if int(commit_every) < 1:
         raise ValueError("--commit-every must be a positive integer.")
 
-    from migrate_v03 import migrate_database
+    try:
+        from tools.migrate_v03 import migrate_database
+    except ImportError:
+        from migrate_v03 import migrate_database
     migrate_database(database_path)
 
     with open(manifest_path, "r", encoding="utf-8") as handle:

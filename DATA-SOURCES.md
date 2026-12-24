@@ -11,7 +11,7 @@ The source comparison, current data-size figures, licensing notes, import priori
 | Source | Intended use | License / rights status | Project decision |
 |---|---|---|---|
 | Kaikki / Wiktionary | Definitions, translations, forms, IPA, labels, etymology | CC BY-SA and GFDL; share-alike and attribution review required | Primary candidate; selective streaming import only |
-| Open English WordNet 2026 | English senses, synsets, semantic relations | CC BY 4.0 | First adapter candidate |
+| Open English WordNet 2026 | English senses, synsets, semantic relations, forms, examples | CC BY 4.0 plus the Princeton WordNet 3.1 notice; attribute both upstream projects and retain the full WNDB_License notice | Streaming adapter implemented; full dataset is downloaded separately and not committed |
 | Arabic WordNet 4.1 | Arabic lexical entries and aligned concepts | Dataset states CC BY 4.0; author page also shows a TDM reservation; AI-assisted translation methodology | Hold pending clarification of automated-processing rights and quality review |
 | FreeDict EN–AR / AR–EN | Direct bilingual mappings | Each dictionary has its own license in its TEI header; FreeDict says most dictionaries are GPL | Hold until exact archive headers and upstream source are checked |
 | Tatoeba | Bilingual examples | Text is generally CC BY 2.0 FR; a separate CC0 subset exists; audio licenses vary by contributor | Import only with per-sentence attribution/license metadata; audio separately |
@@ -49,10 +49,14 @@ The source comparison, current data-size figures, licensing notes, import priori
 
 The repository's MIT license applies to the application code. It does not automatically relicense third-party dictionary content. Data packs must carry the license terms that apply to their contents. Mixed-license database bundles require a separate compatibility and redistribution review before release.
 
+## Open English WordNet adapter notice
+
+The importer uses the core 2026 GWN-LMF XML release, not the Plus edition. Keep data/manifests/open-english-wordnet-2026.json and data/licenses/OPEN-ENGLISH-WORDNET-2026-NOTICE.md with the resulting data pack. Imported linguistic records remain needs_review pending quality checks; license approval is not an editorial quality score.
+
 ## Do not assume licenses
 
 - Kaikki/Wiktionary: apply the terms listed for the exact Wiktionary-derived dump.
-- Open English WordNet: preserve CC BY 4.0 attribution and indicate modifications.
+- Open English WordNet: preserve the CC BY 4.0 notice and the full WordNet 3.1 notice; attribute both the Open English WordNet team and Princeton WordNet, indicate modifications, and do not use the Princeton name in advertising or publicity pertaining to distribution.
 - FreeDict: inspect the exact dictionary's TEI header; do not assume all FreeDict dictionaries have the same license.
 - Tatoeba: check text and audio separately and preserve author attribution.
 - Arabic WordNet 4.1: resolve the TDM reservation question before automated extraction or redistribution.

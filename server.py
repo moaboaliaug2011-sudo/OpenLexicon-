@@ -29,16 +29,17 @@ def open_database(path=None):
 
 
 def ensure_database():
-    """Build the local SQLite database on first run when it is not present."""
-    if os.path.isfile(DATABASE_PATH):
-        return
-    if not os.path.isfile(ENTRIES_PATH):
-        raise RuntimeError("Missing data/entries.json; cannot initialize the dictionary.")
+    """Build the local database when needed and apply safe schema migrations."""
     tools_dir = os.path.join(ROOT, "tools")
     if tools_dir not in sys.path:
         sys.path.insert(0, tools_dir)
-    from import_to_sqlite import import_dataset
-    import_dataset(ENTRIES_PATH, MANIFEST_PATH, SCHEMA_PATH, DATABASE_PATH)
+    if not os.path.isfile(DATABASE_PATH):
+        if not os.path.isfile(ENTRIES_PATH):
+            raise RuntimeError("Missing data/entries.json; cannot initialize the dictionary.")
+        from import_to_sqlite import import_dataset
+        import_dataset(ENTRIES_PATH, MANIFEST_PATH, SCHEMA_PATH, DATABASE_PATH)
+    from migrate_v03 import migrate_database
+    migrate_database(DATABASE_PATH)
 
 
 def like_pattern(value, mode):
@@ -57,6 +58,15 @@ def entry_payload(connection, entry_id):
 
     pronunciations = connection.execute(
         "SELECT ipa, variety, audio_url FROM pronunciations WHERE entry_id = ? ORDER BY pronunciation_id",
+        (entry_id,)).fetchall()
+    forms = connection.execute(
+        "SELECT form, form_type, grammatical_features_json, review_status "
+        "FROM forms WHERE entry_id = ? ORDER BY form_type, normalized_form",
+        (entry_id,)).fetchall()
+    entry_sources = connection.execute(
+        "SELECT s.source_id, s.name, s.license_id, s.license_status, es.source_record_id, es.review_status "
+        "FROM entry_sources es JOIN sources s ON s.source_id = es.source_id "
+        "WHERE es.entry_id = ? ORDER BY es.is_primary DESC, s.name",
         (entry_id,)).fetchall()
 
     senses = connection.execute(
@@ -107,6 +117,8 @@ def entry_payload(connection, entry_id):
         "word": entry["lemma"],
         "part_of_speech": entry["part_of_speech"],
         "pronunciations": [dict(row) for row in pronunciations],
+        "forms": [dict(row) for row in forms],
+        "sources": [dict(row) for row in entry_sources],
         "senses": result_senses
     }
 
@@ -129,27 +141,28 @@ def search_database(db_path, query="", mode="contains", limit=30):
         elif mode == "exact":
             where_sql = (
                 "(e.normalized_lemma = ? COLLATE NOCASE OR "
+                "EXISTS (SELECT 1 FROM forms f WHERE f.entry_id=e.entry_id AND f.normalized_form = ? COLLATE NOCASE) OR "
                 "EXISTS (SELECT 1 FROM senses s JOIN translations t ON t.sense_id=s.sense_id "
                 "WHERE s.entry_id=e.entry_id AND t.text = ? COLLATE NOCASE) OR "
                 "EXISTS (SELECT 1 FROM senses s WHERE s.entry_id=e.entry_id AND s.definition = ? COLLATE NOCASE))"
             )
-            parameters = [query, query, query, query]
+            parameters = [query, query, query, query, query]
             order_sql = "CASE WHEN e.normalized_lemma = ? COLLATE NOCASE THEN 0 ELSE 1 END, e.normalized_lemma"
         else:
             pattern = like_pattern(query, mode)
             where_sql = (
                 "(e.normalized_lemma LIKE ? ESCAPE '!' OR "
+                "EXISTS (SELECT 1 FROM forms f WHERE f.entry_id=e.entry_id AND f.normalized_form LIKE ? ESCAPE '!') OR "
                 "EXISTS (SELECT 1 FROM senses s JOIN translations t ON t.sense_id=s.sense_id "
                 "WHERE s.entry_id=e.entry_id AND t.text LIKE ? ESCAPE '!') OR "
                 "EXISTS (SELECT 1 FROM senses s WHERE s.entry_id=e.entry_id AND s.definition LIKE ? ESCAPE '!'))"
             )
-            parameters = [pattern, pattern, pattern]
+            parameters = [pattern, pattern, pattern, pattern]
             order_sql = "CASE WHEN e.normalized_lemma = ? COLLATE NOCASE THEN 0 WHEN e.normalized_lemma LIKE ? ESCAPE '!' THEN 1 ELSE 2 END, e.normalized_lemma"
             parameters.extend([query, like_pattern(query, "prefix")])
 
         count_sql = "SELECT COUNT(*) AS total FROM entries e WHERE " + where_sql
-        count_parameters = parameters[:3] if query and mode == "exact" else (
-            parameters[:3] if query else [])
+        count_parameters = parameters[:4] if query else []
         total = connection.execute(count_sql, count_parameters).fetchone()["total"]
 
         select_sql = (

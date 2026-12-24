@@ -184,15 +184,31 @@ def ensure_source(connection, manifest):
 
 def get_or_create_entry(connection, source_id, language, lemma, pos, external_entry_id, source_url=None):
     normalized = normalize(lemma)
+
+    # The upstream record ID is the strongest identity. This prevents two
+    # same-spelled homographs from being collapsed into one local entry.
+    mapped = connection.execute(
+        "SELECT entry_id FROM entry_sources "
+        "WHERE source_id=? AND source_record_id=? LIMIT 1",
+        (source_id, external_entry_id)).fetchone()
+    if mapped:
+        return mapped[0], False
+
+    # Reuse a matching entry only when it belongs to another source and has
+    # not already been linked to this source under a different upstream ID.
+    # Multiple records from the same source must remain distinct.
     existing = connection.execute(
-        "SELECT entry_id,source_id FROM entries "
-        "WHERE language_code=? AND normalized_lemma=? AND part_of_speech=? "
-        "ORDER BY homograph_number LIMIT 1",
-        (language, normalized, pos)).fetchone()
+        "SELECT e.entry_id,e.source_id FROM entries e "
+        "WHERE e.language_code=? AND e.normalized_lemma=? AND e.part_of_speech=? "
+        "AND e.source_id<>? "
+        "AND NOT EXISTS (SELECT 1 FROM entry_sources es "
+        "                WHERE es.entry_id=e.entry_id AND es.source_id=?) "
+        "ORDER BY e.homograph_number LIMIT 1",
+        (language, normalized, pos, source_id, source_id)).fetchone()
 
     if existing:
         entry_id = existing[0]
-        primary_source = existing[1] == source_id
+        primary_source = False
         created = False
     else:
         homograph = connection.execute(

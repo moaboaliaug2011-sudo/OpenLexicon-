@@ -9,6 +9,7 @@ import unittest
 from tools.import_to_sqlite import import_dataset
 from tools.migrate_v03 import migrate_database
 from tools.import_open_english_wordnet import import_wordnet_lmf
+from server import get_entry_by_id
 
 
 class OpenEnglishWordNetImporterTests(unittest.TestCase):
@@ -113,6 +114,14 @@ class OpenEnglishWordNetImporterTests(unittest.TestCase):
         ).fetchone()[0], 1)
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
         db.close()
+
+        payload = get_entry_by_id(self.database, run_id)
+        imported_sense = next(
+            sense for sense in payload["senses"]
+            if sense["definition"] == "move at a speed faster than a walk")
+        self.assertEqual(imported_sense["semantic_relations"][0]["relation_type"], "hypernym")
+        self.assertEqual(imported_sense["semantic_relations"][0]["target_lemmas"], "move")
+        self.assertEqual(imported_sense["sense_relations"][0]["target_lemma"], "walk")
 
     def test_import_is_idempotent_and_does_not_replace_existing_data(self):
         first = import_wordnet_lmf(self.input_xml, self.database, self.manifest_path)

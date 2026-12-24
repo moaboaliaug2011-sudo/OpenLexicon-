@@ -431,7 +431,7 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
                 "records_processed": stats["entries_processed"],
                 "records_inserted": stats["entries_inserted"],
                 "records_skipped": stats["entries_skipped"],
-                "records_invalid": stats["invalid_entries"],
+                "records_invalid": None,
                 "records_duplicate": None,
                 "records_unresolved": None
             },
@@ -442,7 +442,12 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
                 "headword_language_code": headword_language_code,
                 "translation_language_code": translation_language_code
             },
-            issues=stats["errors"],
+            issues=stats["errors"] + ([{
+                "severity": "warning",
+                "issue_code": "freedict_entries_skipped",
+                "message": "{0} TEI entry record(s) had no usable lemma/senses and were skipped.".format(
+                    stats["entries_skipped"])
+            }] if stats["entries_skipped"] else []),
             metadata={"header": stats["header"]})
         persist_import_report(connection, normalized_report)
         connection.commit()

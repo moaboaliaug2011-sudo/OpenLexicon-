@@ -292,38 +292,26 @@ def add_example(connection, source_id, sense_id, external_record_id,
 
 
 def _create_temp_tables(connection):
-    connection.executescript("""
-        CREATE TEMP TABLE wn_pending_senses (
-            external_sense_id TEXT PRIMARY KEY,
-            entry_id TEXT NOT NULL,
-            synset_external_id TEXT NOT NULL,
-            ordinal INTEGER NOT NULL,
-            subcat TEXT
-        );
-        CREATE TEMP TABLE wn_pending_sense_relations (
-            source_external_id TEXT NOT NULL,
-            target_external_id TEXT NOT NULL,
-            relation_type TEXT NOT NULL,
-            note TEXT
-        );
-        CREATE TEMP TABLE wn_pending_examples (
-            owner_type TEXT NOT NULL,
-            owner_external_id TEXT NOT NULL,
-            ordinal INTEGER NOT NULL,
-            sentence TEXT NOT NULL,
-            language TEXT
-        );
-        CREATE TEMP TABLE wn_pending_sense_behaviours (
-            sense_external_id TEXT NOT NULL,
-            behaviour_external_id TEXT NOT NULL
-        );
-        CREATE TEMP TABLE wn_pending_synset_examples (
-            synset_external_id TEXT NOT NULL,
-            ordinal INTEGER NOT NULL,
-            sentence TEXT NOT NULL,
-            language TEXT
-        );
-    """)
+    # Use execute() rather than executescript(): executescript may commit an active import transaction.
+    connection.execute(
+        "CREATE TEMP TABLE wn_pending_senses ("
+        "external_sense_id TEXT PRIMARY KEY, entry_id TEXT NOT NULL, "
+        "synset_external_id TEXT NOT NULL, ordinal INTEGER NOT NULL, subcat TEXT)")
+    connection.execute(
+        "CREATE TEMP TABLE wn_pending_sense_relations ("
+        "source_external_id TEXT NOT NULL, target_external_id TEXT NOT NULL, "
+        "relation_type TEXT NOT NULL, note TEXT)")
+    connection.execute(
+        "CREATE TEMP TABLE wn_pending_examples ("
+        "owner_type TEXT NOT NULL, owner_external_id TEXT NOT NULL, "
+        "ordinal INTEGER NOT NULL, sentence TEXT NOT NULL, language TEXT)")
+    connection.execute(
+        "CREATE TEMP TABLE wn_pending_sense_behaviours ("
+        "sense_external_id TEXT NOT NULL, behaviour_external_id TEXT NOT NULL)")
+    connection.execute(
+        "CREATE TEMP TABLE wn_pending_synset_examples ("
+        "synset_external_id TEXT NOT NULL, ordinal INTEGER NOT NULL, "
+        "sentence TEXT NOT NULL, language TEXT)")
 
 
 def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,

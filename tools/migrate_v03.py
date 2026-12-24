@@ -11,7 +11,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DATABASE = os.path.join(ROOT, "data", "openlexicon.sqlite")
 DEFAULT_MIGRATION_V3 = os.path.join(ROOT, "schema", "migrations", "003_multi_source.sql")
 DEFAULT_MIGRATION_V4 = os.path.join(ROOT, "schema", "migrations", "004_wordnet_details.sql")
-TARGET_VERSION = 4
+DEFAULT_MIGRATION_V5 = os.path.join(ROOT, "schema", "migrations", "005_query_indexes.sql")
+TARGET_VERSION = 5
 
 
 def _apply_script(connection, migration_path, expected_version):
@@ -40,7 +41,8 @@ def _apply_script(connection, migration_path, expected_version):
 
 def migrate_database(database_path=DEFAULT_DATABASE,
                      migration_v3_path=DEFAULT_MIGRATION_V3,
-                     migration_v4_path=DEFAULT_MIGRATION_V4):
+                     migration_v4_path=DEFAULT_MIGRATION_V4,
+                     migration_v5_path=DEFAULT_MIGRATION_V5):
     """Upgrade v0.2/v0.3 databases in order without deleting lexical content."""
     if not os.path.isfile(database_path):
         raise IOError("Database does not exist: {0}".format(database_path))
@@ -70,6 +72,9 @@ def migrate_database(database_path=DEFAULT_DATABASE,
         if current < 4:
             _apply_script(connection, migration_v4_path, 4)
             current = 4
+        if current < 5:
+            _apply_script(connection, migration_v5_path, 5)
+            current = 5
 
         return {
             "previous_version": version,
@@ -85,9 +90,11 @@ def main(argv=None):
     parser.add_argument("--database", default=DEFAULT_DATABASE)
     parser.add_argument("--migration-v3", default=DEFAULT_MIGRATION_V3)
     parser.add_argument("--migration-v4", default=DEFAULT_MIGRATION_V4)
+    parser.add_argument("--migration-v5", default=DEFAULT_MIGRATION_V5)
     args = parser.parse_args(argv)
     try:
-        result = migrate_database(args.database, args.migration_v3, args.migration_v4)
+        result = migrate_database(
+            args.database, args.migration_v3, args.migration_v4, args.migration_v5)
     except (IOError, OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
         print("Migration failed: {0}".format(exc), file=sys.stderr)
         return 1

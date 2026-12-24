@@ -235,7 +235,7 @@ def main(argv=None):
         print("Import failed: {0}".format(exc), file=sys.stderr)
         return 1
     print("Imported {0} entries and {1} senses into {2}".format(entry_count, sense_count, args.output))
-    print("Database schema is ready at v6 (multi-source, morphology, semantic relations, lookup indexes, and bilingual examples).")
+    print("Database schema is ready at v7 (multi-source, morphology, semantic relations, bilingual examples, and entry-level lexical data).")
     manifest = load_json(args.manifest)
     if manifest.get("license_status") != "approved":
         print("WARNING: license status is {0}; do not redistribute this database as an approved dataset until reviewed.".format(manifest.get("license_status")))

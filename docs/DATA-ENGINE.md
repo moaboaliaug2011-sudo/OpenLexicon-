@@ -11,8 +11,8 @@ A headword may have multiple parts of speech and senses. Translations, examples,
 - schema/migrations/004_wordnet_details.sql upgrades schema version 3 to version 4.
 - schema/migrations/005_query_indexes.sql upgrades schema version 4 to version 5.
 - schema/migrations/006_bilingual_examples.sql upgrades schema version 5 to version 6.
-- schema/migrations/007_entry_level_lexical_data.sql upgrades schema version 6 to version 7.
-- tools/migrate_v03.py applies all outstanding migrations through version 7 without deleting lexical content.
+- schema/migrations/007_entry_level_lexical_data.sql upgrades schema version 6 to version 7.\n- schema/migrations/008_import_batch_reporting.sql upgrades schema version 7 to version 8 with persistent normalized import reports and issue samples.
+- tools/migrate_v03.py applies all outstanding migrations through version 8 without deleting lexical content.
 - PRAGMA user_version and schema_migrations track applied versions.
 - Migrations are idempotent; rerunning them on a current database makes no changes.
 
@@ -30,7 +30,7 @@ A headword may have multiple parts of speech and senses. Translations, examples,
 | entry_syntactic_behaviours | Links syntactic frames to lexical entries. |
 | sense_syntactic_behaviours | Links syntactic frames to specific senses. |
 | record_provenance | Stores item-level source references, license overrides, attribution, modifications, and review state. |
-| import_batches | Records each importer run, counts, and completion state. |
+| import_batches | Records each importer run, counts, and completion state. |\n| import_batch_reports | Stores one versioned, normalized JSON report per import batch. |\n| import_batch_issues | Stores bounded samples of warnings/errors with issue codes and source-record references. |
 | schema_migrations | Records applied schema migrations. |
 | bilingual_examples | Stores linked English-Arabic sentence pairs separately from sense-specific examples, with per-sentence IDs, URLs, contributors, and review state. |
 | bilingual_example_terms | Stores normalized searchable terms for matching bilingual sentence pairs to headwords and inflected forms. |
@@ -59,16 +59,16 @@ Legal review and linguistic quality review are separate. An open license does no
 - A document has a dataset descriptor, a declared source catalog, and lexical entries. Each imported record retains its `source_id`; source record IDs and review states can be preserved at the individual record level.
 - The format keeps entry-level translations/relations/etymologies separate from sense-level records. A sense may have an empty definition only when it still contains at least one translation; this supports translation-only sources such as the inspected FreeDict TEI data without inventing definitions.
 - `tools/validate_lexical_json.py --input path/to/dataset.json` checks the version 1 contract, required fields, source references, unique entry/sense IDs, valid sense numbering, and supported review states. It uses only the Python standard library and can emit `--json-report report.json`.
-- `tools/validate_database.py --database data/openlexicon.sqlite` performs read-only checks for schema v7, required tables/columns, SQLite integrity, foreign-key consistency, required lexical content, provenance references, grammatical-feature JSON, and repeated-headword review candidates. It does not automatically merge headwords or homographs.
+- `tools/validate_database.py --database data/openlexicon.sqlite` performs read-only checks for schema v8, required tables/columns, SQLite integrity, foreign-key consistency, required lexical content, provenance references, grammatical-feature JSON, and repeated-headword review candidates. It does not automatically merge headwords or homographs.
 - `tools/review_duplicates.py --database data/openlexicon.sqlite --json-report duplicate-review.json` compares entries that share a normalized headword across multiple sources. It scores part-of-speech, definition, translation, and shared ILI evidence, and reports divergent glosses connected by the same ILI as conflict suspects. The score is only a review-priority signal; no entries or senses are merged or modified.
-- The demo validator `tools/validate_data.py` remains a focused check for the original demonstration JSON input; it is not a substitute for validating an imported SQLite database.
+- `tools/import_reporting.py` defines the version 1 report contract, writes JSON reports atomically, persists report JSON and sampled issues, and reads recent report history. Unmeasured counters are `null`, not falsely reported as zero. Issue samples are capped at 50 per batch; aggregate counters remain in the report.\n- `tools/list_import_reports.py --database data/openlexicon.sqlite --limit 20` prints recent batches; add `--output reports/recent-imports.json` to export their history.\n- The demo validator `tools/validate_data.py` remains a focused check for the original demonstration JSON input; it is not a substitute for validating an imported SQLite database.
 
 ## Importers
 
 ### Demo JSON
 - data/entries.json contains the small prototype dataset.
 - data/source-manifest.json records the prototype source and its pending license state.
-- tools/import_to_sqlite.py rebuilds the demo database and applies schema v7, including lookup indexes and entry-level lexical tables.
+- tools/import_to_sqlite.py rebuilds the demo database and applies schema v8, including lookup indexes, entry-level lexical tables, and import-report tables.
 - This importer is intentionally destructive to its output database. Do not run it over a database containing imported datasets or manual edits unless you intend to recreate the database.
 
 ### Open English WordNet 2026
@@ -78,7 +78,7 @@ Legal review and linguistic quality review are separate. An open license does no
 - The importer uses two streaming passes and temporary SQLite staging tables rather than loading the XML into memory.
 - It is append-only and idempotent. A limited trial import can be completed later by rerunning without --max-entries.
 - It adds English definitions, synsets, relations, examples, inflected forms, and available IPA text. It does not manufacture Arabic translations.
-- The source data is not bundled in this application repository. Download it separately from the official release page.
+- The source data is not bundled in this application repository. Download it separately from the official release page. Pass `--report wordnet-report.json` to write the normalized run report.
 
 ### Tatoeba English-Arabic sentence pairs
 - `tools/import_tatoeba.py` imports linked English-Arabic text sentences from Tatoeba's detailed-sentences and links exports.
@@ -88,7 +88,7 @@ Legal review and linguistic quality review are separate. An open license does no
 - The importer reads plain TSV, gzip/bzip2 files, or `.tar.bz2` members without extracting archives. English/Arabic sentences are staged in a temporary SQLite table on disk.
 - The importer accepts links in either direction, deduplicates reciprocal links, and supports resumable limited imports.
 - Pair examples are displayed for exact English headword/form matches, separately from the sense-specific examples table. The source does not identify a dictionary sense, so OpenLexicon does not assign a sense automatically.
-- Audio is excluded because its rights are contributor-specific. Sentence pairs remain `needs_review` for linguistic review even when the dataset license is approved.
+- Audio is excluded because its rights are contributor-specific. Sentence pairs remain `needs_review` for linguistic review even when the dataset license is approved. Pass `--report tatoeba-report.json` to export the normalized batch report.
 
 ### Kaikki / English Wiktionary JSONL
 
@@ -97,7 +97,7 @@ Legal review and linguistic quality review are separate. An open license does no
 - data/licenses/KAIKKI-WIKTIONARY-NOTICE.md explains the CC BY-SA/GFDL framework, attribution limits in the extracted dump, and the hold on public redistribution.
 - Sense-specific glosses and translations remain attached to the exact source sense. Word-level translations go into entry_translations; word-level linkages go into entry_relations; etymology goes into entry_etymologies.
 - Forms, usage/topic/category labels, English examples, and IPA text are imported. Audio URLs are excluded pending item-level rights review.
-- The importer uses deterministic record fingerprints when a permanent upstream record identifier is unavailable, retains source URLs, supports limited trials and JSON reports, and is idempotent for a fixed source snapshot.
+- The importer uses deterministic record fingerprints when a permanent upstream record identifier is unavailable, retains source URLs, supports limited trials, normalized persistent reports, and idempotent reruns for a fixed source snapshot. Pass `--report kaikki-report.json` to export the report.
 - Tests use synthetic records only. The full upstream dump has not been imported into the project and no Kaikki-derived data pack is approved for release.
 
 ### FreeDict English-Arabic TEI
@@ -108,7 +108,7 @@ Legal review and linguistic quality review are separate. An open license does no
 - The inspected TEI body contains translations but no English definitions or POS labels. The importer leaves definitions blank, marks POS as `other`, and attaches each Arabic translation to its exact TEI sense.
 - Repeated source entries with the same spelling remain separate, using the source record position as a stable identifier for this pinned snapshot.
 - The importer validates the TEI title, edition, GPL wording, source blob hash, and declared entry/sense counts for a full import. `--max-entries` creates a partial batch that can be rerun.
-- Synthetic tests cover sense boundaries, homographs, search/API integration, idempotency, partial imports, and manifest mismatch. Neither full upstream file has yet been imported.
+- Synthetic tests cover sense boundaries, homographs, search/API integration, idempotency, partial imports, and manifest mismatch. Each run now stores a normalized report in SQLite and can export it with `--report freedict-report.json`. Neither full upstream file has yet been imported.
 - Both sources are pending content and legal packaging review. Keep each direction as its own GPL-2.0-or-later data pack; do not merge them into a differently licensed pack.
 
 Import a limited FreeDict trial:

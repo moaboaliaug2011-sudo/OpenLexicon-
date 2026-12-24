@@ -149,11 +149,13 @@ class KaikkiImporterTests(unittest.TestCase):
             "SELECT text, nuance_note FROM entry_translations WHERE entry_id=?", (entry_id,)).fetchall()
         self.assertEqual([row["text"] for row in entry_translations], ["بنك"])
         self.assertEqual(entry_translations[0]["nuance_note"],
-                         "Upstream sense label: financial institution")
+                         "Note: General entry-level translation")
         sense_translations = db.execute(
-            "SELECT t.text FROM translations t JOIN senses s ON s.sense_id=t.sense_id "
+            "SELECT t.text,t.nuance_note FROM translations t JOIN senses s ON s.sense_id=t.sense_id "
             "WHERE s.entry_id=?", (entry_id,)).fetchall()
         self.assertEqual([row["text"] for row in sense_translations], ["مصرف"])
+        self.assertEqual(sense_translations[0]["nuance_note"],
+                         "Upstream sense label: financial institution")
         self.assertEqual(db.execute(
             "SELECT COUNT(*) FROM entry_relations WHERE entry_id=?", (entry_id,)).fetchone()[0], 1)
         self.assertEqual(db.execute(

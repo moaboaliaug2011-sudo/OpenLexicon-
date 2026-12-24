@@ -59,8 +59,10 @@
 - [x] Add JSON report export and recent import-history inspection
 - [x] Add a read-only local API and in-app report-history screen for reviewing import batches and sampled issues
 - [x] Add schema v9 and transaction-safe checkpoint helpers for resumable imports
+- [x] Add schema v10 durable staging tables for multi-phase importers
 - [x] Integrate automatic checkpoint resume into chunk-committing Kaikki JSONL and FreeDict TEI importers
-- [ ] Add resumable checkpoints to the multi-pass WordNet and two-file Tatoeba importers
+- [x] Add durable WordNet lexical-entry checkpoints and a separate synset-phase completion checkpoint
+- [x] Add persistent Tatoeba sentence staging with independent sentence-file and links-file checkpoints
 - [ ] Expand source-specific per-record issue taxonomies and resumable checkpoints for every adapter
 - [x] Add a selective Kaikki/Wiktionary JSONL importer, manifest, rights notice, schema support, and synthetic-fixture tests
 - [ ] Download and review the full upstream Kaikki dump; resolve contributor attribution, external-material exceptions, and share-alike requirements before any data-pack release

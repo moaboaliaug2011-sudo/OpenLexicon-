@@ -1,0 +1,14 @@
+{
+  "source_id": "kaikki-enwiktionary-2026-10-01",
+  "name": "English Wiktionary via Kaikki/Wiktextract",
+  "source_url": "https://kaikki.org/dictionary/rawdata.html",
+  "download_url": "https://kaikki.org/dictionary/raw-wiktextract-data.jsonl.gz",
+  "dataset_version": "enwiktionary-2026-10-01",
+  "upstream_dump_date": "2026-10-01",
+  "retrieved_at": null,
+  "license_id": "CC-BY-SA-4.0 + GFDL-1.1-or-later (Wiktionary text; external material may differ)",
+  "license_url": "https://en.wiktionary.org/wiki/Wiktionary:Copyrights",
+  "attribution_text": "Contains material extracted from English Wiktionary using Wiktextract/Kaikki. Preserve the source Wiktionary entry URL and link to its revision history; credit Wiktionary contributors; provide the applicable license notices and indicate OpenLexicon modifications. No endorsement by Wiktionary, Wikimedia, Kaikki, or Wiktextract is implied.",
+  "license_status": "pending_review",
+  "notes": "The current rawdata page identifies the source dump as enwiktionary dated 2026-10-01 and offers JSONL (24.8 GB) or gzip JSONL (2.9 GB). Import only English headword records (lang_code=en). Entry-level translations and linkages are not attached to individual senses. Audio files and audio URLs are intentionally excluded pending per-file rights review. The JSONL extraction may contain externally sourced material with different terms; do not redistribute a generated pack until item-level exceptions and attribution requirements have been reviewed."
+}

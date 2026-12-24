@@ -57,6 +57,7 @@
 - [ ] Run and review the full upstream 2026 dataset in a separate local data pack
 - [x] Add schema v8 with persistent normalized import reports and bounded issue samples for WordNet, Kaikki, FreeDict, and Tatoeba
 - [x] Add JSON report export and recent import-history inspection
+- [x] Add a read-only local API and in-app report-history screen for reviewing import batches and sampled issues
 - [ ] Expand source-specific per-record issue taxonomies and resumable checkpoints for every adapter
 - [x] Add a selective Kaikki/Wiktionary JSONL importer, manifest, rights notice, schema support, and synthetic-fixture tests
 - [ ] Download and review the full upstream Kaikki dump; resolve contributor attribution, external-material exceptions, and share-alike requirements before any data-pack release

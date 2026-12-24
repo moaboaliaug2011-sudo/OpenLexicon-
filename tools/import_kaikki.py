@@ -236,7 +236,7 @@ def insert_translation(connection, source_id, entry_id, sense_id,
         return False
     if entry_level:
         translation_id = "entry-trans-" + stable_id(
-            source_id, entry_id, language_code, text)
+            source_id, entry_id, language_code, text, note or "")
         cursor = connection.execute(
             "INSERT OR IGNORE INTO entry_translations "
             "(entry_translation_id,entry_id,language_code,text,nuance_note,"

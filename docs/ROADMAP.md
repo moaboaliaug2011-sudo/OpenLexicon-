@@ -46,7 +46,7 @@
 - [x] Add append/upsert import batches for the first external dataset
 - [x] Add a versioned canonical JSON schema and standard-library validation rules
 - [x] Add a read-only SQLite schema, integrity, foreign-key, provenance, and lexical-content validator to CI
-- [ ] Add cross-source duplicate/conflict scoring and review reports
+- [x] Add initial review-only cross-source duplicate scoring and ILI conflict-suspect reports (no automatic merging)
 
 ## v0.4 — First approved dataset adapter
 - [x] Add an Open English WordNet 2026 GWN-LMF adapter

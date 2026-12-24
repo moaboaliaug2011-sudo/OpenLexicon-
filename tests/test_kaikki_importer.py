@@ -201,6 +201,15 @@ class KaikkiImporterTests(unittest.TestCase):
         self.assertEqual(first_counts, second_counts)
         self.assertEqual(first["entries_inserted"], 3)
         self.assertEqual(second["entries_inserted"], 0)
+        self.assertNotEqual(first["batch_id"], second["batch_id"])
+        db = sqlite3.connect(self.database)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM import_batches WHERE source_id='kaikki-test-2026'"
+        ).fetchone()[0], 2)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM import_batch_reports"
+        ).fetchone()[0], 2)
+        db.close()
 
     def test_max_records_limits_eligible_english_records(self):
         stats = import_kaikki_jsonl(

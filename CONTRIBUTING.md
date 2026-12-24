@@ -6,12 +6,15 @@ Thank you for helping improve OpenLexicon.
 - Read the README and DATA-SOURCES policy.
 - Open an issue before large architectural changes.
 - Keep the prototype lightweight and offline-first.
+- Keep application code compatible with Python 3.8 or newer.
+- The CI matrix checks Python 3.8, 3.11, 3.13, 3.14, and 3.15 on Windows and Ubuntu.
 
 ## Code contributions
 - Explain the problem and the proposed change.
 - Keep changes focused.
 - Test the application locally.
 - Do not add unnecessary dependencies.
+- Prefer the Python standard library unless a dependency has a clear, documented benefit.
 
 ## Dictionary data contributions
 Every contributed dataset or entry must include:

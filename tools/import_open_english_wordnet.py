@@ -1149,6 +1149,9 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             clear_import_checkpoint(
                 connection, IMPORTER_NAME, source_id,
                 manifest["dataset_version"], "wordnet-sense-materialization")
+            clear_import_checkpoint(
+                connection, IMPORTER_NAME, source_id,
+                manifest["dataset_version"], "wordnet-sense-relation-resolution")
         persist_import_report(connection, normalized_report)
         connection.commit()
         write_import_report(report_path, normalized_report)

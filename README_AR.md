@@ -64,7 +64,7 @@ GitHub Actions يختبر فحص البيانات والاستيراد والا�
 3. من مجلد المشروع نفّذ:
 
 ```bat
-python tools\\import_open_english_wordnet.py --input "C:\\Dictionaries\\english-wordnet-2026.xml.gz"
+python tools\\import_open_english_wordnet.py --input "C:\Dictionaries\\english-wordnet-2026.xml.gz"
 ```
 
 يمكن تجربة استيراد محدود أولًا بإضافة --max-entries 500. وبعد ذلك أعد تشغيل الأمر دون هذا الخيار لإكمال الاستيراد؛ لن يحذف المستورد الكلمات التي سبق إدخالها.
@@ -96,7 +96,7 @@ python tools\import_tatoeba.py --sentences "C:\Dictionaries\sentences_detailed.t
 للتجربة بعد بناء قاعدة البيانات، نزّل ملف JSONL المضغوط من [بيانات Kaikki الخام](https://kaikki.org/dictionary/rawdata.html)، ثم نفّذ:
 
 ```bat
-python tools\\import_kaikki.py --input "C:\\Dictionaries\\raw-wiktextract-data.jsonl.gz" --max-records 1000 --report "kaikki-trial-report.json"
+python tools\\import_kaikki.py --input "C:\Dictionaries\\raw-wiktextract-data.jsonl.gz" --max-records 1000 --report "kaikki-trial-report.json"
 ```
 
 احذف `--max-records 1000` لإكمال الاستيراد. الخيار يحد السجلات الإنجليزية المؤهلة، لكنه لا يغيّر حجم ملف المصدر الذي يجب تنزيله أولًا. يمكن إضافة `--require-arabic` لحصر الاستيراد في سجلات لها ترجمة عربية على مستوى الكلمة أو أحد معانيها.
@@ -110,7 +110,7 @@ python tools\\import_kaikki.py --input "C:\\Dictionaries\\raw-wiktextract-data.j
 نزّل نسخة المصدر المثبتة من [ملف TEI](https://raw.githubusercontent.com/freedict/fd-dictionaries/e49c9b59a4961eec5c7dc335230f73cce5e20100/eng-ara/eng-ara.tei)، ثم نفّذ تجربة محدودة:
 
 ```bat
-python tools\\import_freedict_eng_ara.py --input "C:\\Dictionaries\\eng-ara.tei" --max-entries 1000 --report "freedict-trial-report.json"
+python tools\import_freedict_eng_ara.py --input "C:\Dictionaries\\eng-ara.tei" --max-entries 1000 --report "freedict-trial-report.json"
 ```
 
 احذف `--max-entries 1000` لإكمال الاستيراد. المستورد يتحقق من بصمة ملف Git، وعنوان TEI، والإصدار، والترخيص، وعدد المداخل والمعاني في الاستيراد الكامل. يحافظ على كل معنى ومقابله العربي ولا يختلق تعريفات أو نوعًا نحويًا.

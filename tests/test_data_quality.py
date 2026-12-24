@@ -113,7 +113,7 @@ class SqliteQualityValidationTests(unittest.TestCase):
     def test_accepts_valid_schema_v7_database(self):
         report = validate_database(self.database_path)
         self.assertTrue(report["valid"], report["errors"])
-        self.assertEqual(report["schema_version"], 7)
+        self.assertEqual(report["schema_version"], 8)
         self.assertEqual(report["counts"]["entries"], 1)
         self.assertEqual(report["counts"]["senses"], 1)
 

@@ -66,6 +66,7 @@ Legal review and linguistic quality review are separate. An open license does no
 - `tools/review_duplicates.py --database data/openlexicon.sqlite --json-report duplicate-review.json` compares entries that share a normalized headword across multiple sources. It scores part-of-speech, definition, translation, and shared ILI evidence, and reports divergent glosses connected by the same ILI as conflict suspects. The score is only a review-priority signal; no entries or senses are merged or modified.
 - `tools/import_reporting.py` defines the version 1 report contract, writes JSON reports atomically, persists report JSON and sampled issues, and reads recent report history. Unmeasured counters are `null`, not falsely reported as zero. Issue samples are capped at 50 per batch; aggregate counters remain in the report.
 - `tools/list_import_reports.py --database data/openlexicon.sqlite --limit 20` prints recent batches; add `--output reports/recent-imports.json` to export their history.
+- `GET /api/import-reports?limit=20` exposes the same recent history through the loopback-only local server. The application includes a read-only "سجل الاستيراد" view with batch status, counters, source/importer metadata, duration, and up to 50 sampled issues. It does not start, cancel, or modify import jobs.
 - The demo validator `tools/validate_data.py` remains a focused check for the original demonstration JSON input; it is not a substitute for validating an imported SQLite database.
 
 ## Importers

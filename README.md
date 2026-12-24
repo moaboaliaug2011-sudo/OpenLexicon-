@@ -52,7 +52,7 @@ python tools\import_to_sqlite.py
 python -m unittest discover -s tests -v
 ```
 
-The demo importer creates data/openlexicon.sqlite and rebuilds that target when invoked. Back up any database you need before rerunning it. The generated SQLite file is local and must not be committed. Existing databases can be upgraded without rebuilding by running python tools\\migrate_v03.py; the migration preserves existing entries and upgrades the schema through version 6, including indexes for larger offline data packs.
+The demo importer creates data/openlexicon.sqlite and rebuilds that target when invoked. Back up any database you need before rerunning it. The generated SQLite file is local and must not be committed. Existing databases can be upgraded without rebuilding by running python tools\\migrate_v03.py; the migration preserves existing entries and upgrades the schema through version 7, including indexes and entry-level lexical data for larger offline data packs.
 
 GitHub Actions checks the data pipeline and unit tests on Ubuntu and Windows across Python 3.8, 3.11, 3.13, 3.14, and 3.15.
 
@@ -83,6 +83,18 @@ python tools\import_tatoeba.py --sentences "C:\Dictionaries\sentences_detailed.t
 For a limited trial, add `--max-pairs 500`. This still reads and stages the full detailed-sentences file first; the option limits the number of pairs inserted, not the initial staging pass.
 
 This adapter is reviewed only for Tatoeba text exports under CC BY 2.0 FR and rejects a manifest with another license identifier. It preserves both contributor usernames, sentence IDs, direct links, and the license link. It does not import audio. Examples are displayed for exact English headword or inflection matches, but they are not automatically assigned to a dictionary sense. Linguistic review remains separate from license status. Keep `data/licenses/TATOEBA-CC-BY-2.0-FR-NOTICE.md` with redistributed data.
+
+## Import selected English Wiktionary data with Kaikki
+
+A streaming Python 3.8+ importer is available for plain or gzip-compressed Wiktextract JSONL:
+
+```bat
+python tools\\import_kaikki.py --input "C:\\Dictionaries\\raw-wiktextract-data.jsonl.gz" --max-records 1000 --report "kaikki-trial-report.json"
+```
+
+Remove `--max-records 1000` for a full pass. The importer filters for English records and keeps sense-level translations separate from word-level translations. Unassigned relations and etymologies are also preserved at entry level. It imports IPA but excludes audio URLs pending item-level rights review. This is an adapter plus synthetic-fixture tests; the full upstream dump has not been imported into the repository.
+
+The manifest is deliberately marked `pending_review`. Do not redistribute a Kaikki-derived database until external material, attribution, CC BY-SA/GFDL compliance, and the final database packaging have been reviewed. See `data/licenses/KAIKKI-WIKTIONARY-NOTICE.md`.
 
 ## Current application features
 

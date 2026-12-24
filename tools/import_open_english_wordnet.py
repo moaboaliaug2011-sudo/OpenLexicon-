@@ -199,7 +199,7 @@ def get_or_create_entry(connection, source_id, language, lemma, pos, external_en
          1 if primary_source else 0))
     record_provenance(
         connection, "entry", entry_id, source_id, external_entry_id,
-        source_url=None, review_status="needs_review",
+        source_url=manifest.get("source_url"), review_status="needs_review",
         modifications="Linked from Open English WordNet LMF.")
     return entry_id, created
 
@@ -250,9 +250,9 @@ def insert_pronunciation(connection, source_id, entry_id, external_entry_id,
 
 
 def add_synset(connection, source_id, external_id, language, pos, definition,
-                ili_id, lexfile):
+                ili_id, lexfile, source_url=None):
     synset_id = "synset-" + stable_id(source_id, external_id)
-    connection.execute(
+    cursor = connection.execute(
         "INSERT OR IGNORE INTO synsets "
         "(synset_id,source_id,external_id,language_code,part_of_speech,definition,"
         "lexicographer_file,review_status,ili_id) VALUES (?,?,?,?,?,?,?,?,?)",
@@ -265,9 +265,9 @@ def add_synset(connection, source_id, external_id, language, pos, definition,
             (definition, ili_id, synset_id))
     record_provenance(
         connection, "synset", synset_id, source_id, external_id,
-        review_status="needs_review",
+        review_status="needs_review", source_url=source_url,
         modifications="Imported from Open English WordNet GWN-LMF XML.")
-    return synset_id
+    return synset_id, bool(cursor.rowcount)
 
 
 def add_example(connection, source_id, sense_id, external_record_id,
@@ -387,8 +387,6 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
              "Two-pass streaming import of English GWN-LMF XML."))
 
         source_id = manifest["source_id"]
-        external_to_entry = {}
-
         # Pass 1: lexical entries, canonical forms, variants, pronunciations, and pending senses.
         for lexical_entry in iter_lmf_elements(input_path, "LexicalEntry"):
             if max_entries is not None and entry_seen >= int(max_entries):
@@ -407,7 +405,6 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                 connection, source_id, language, lemma, pos, external_entry_id)
             if was_created:
                 entry_created += 1
-            external_to_entry[external_entry_id] = entry_id
             entry_seen += 1
 
             if insert_form(connection, source_id, entry_id, external_entry_id,
@@ -526,15 +523,14 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                 skipped += 1
                 continue
 
-            synset_id = add_synset(
+            synset_id, was_created = add_synset(
                 connection, source_id, external_synset_id, language,
                 pos_name(synset_element.attrib.get("partOfSpeech", "u")),
                 definition, synset_element.attrib.get("ili"),
-                synset_element.attrib.get("lexfile"))
+                synset_element.attrib.get("lexfile"), manifest.get("source_url"))
             synset_seen += 1
-            if connection.execute(
-                    "SELECT 1 FROM synsets WHERE synset_id=?", (synset_id,)).fetchone():
-                synset_created += 0
+            if was_created:
+                synset_created += 1
 
             for relation in children(synset_element, "SynsetRelation"):
                 target = relation.attrib.get("target")

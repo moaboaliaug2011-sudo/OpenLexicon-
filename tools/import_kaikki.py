@@ -16,6 +16,11 @@ import sqlite3
 import sys
 from urllib.parse import quote
 
+try:
+    from tools.import_reporting import build_import_report, persist_import_report, write_import_report
+except ImportError:
+    from import_reporting import build_import_report, persist_import_report, write_import_report
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DATABASE = os.path.join(ROOT, "data", "openlexicon.sqlite")
 DEFAULT_MANIFEST = os.path.join(ROOT, "data", "manifests", "kaikki-enwiktionary-2026-10-01.json")
@@ -707,12 +712,12 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
 
             connection.commit()
             completed_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+            status = ("completed_partial" if max_records is not None and
+                      stats["records_processed"] >= int(max_records) else "completed")
             connection.execute(
                 "UPDATE import_batches SET completed_at=?,status=?,records_seen=?,"
                 "records_inserted=?,records_skipped=?,error_count=?,notes=? WHERE batch_id=?",
-                (completed_at,
-                 "completed_partial" if max_records is not None and
-                 stats["records_processed"] >= int(max_records) else "completed",
+                (completed_at, status,
                  stats["records_seen"], stats["records_processed"],
                  stats["records_skipped"], stats["invalid_json_lines"],
                  "English-only selective import. Limits apply to eligible English records; "
@@ -725,23 +730,75 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
                 ("import-" + stable_id(batch_id, stats["records_seen"]),
                  source_id, completed_at, os.path.basename(input_path),
                  stats["entries_inserted"], stats["senses_inserted"]))
+            normalized_report = build_import_report(
+                IMPORTER_NAME, IMPORTER_VERSION, source_id, manifest["dataset_version"],
+                batch_id, status, started_at, completed_at, [input_path],
+                counts={
+                    "records_seen": stats["records_seen"],
+                    "records_processed": stats["records_processed"],
+                    "records_inserted": stats["entries_inserted"],
+                    "records_skipped": stats["records_skipped"],
+                    "records_invalid": stats["invalid_json_lines"],
+                    "records_duplicate": None,
+                    "records_unresolved": None
+                },
+                metrics={
+                    "english_records_seen": stats["english_records_seen"],
+                    "sense_translations_inserted": stats["sense_translations_inserted"],
+                    "entry_translations_inserted": stats["entry_translations_inserted"],
+                    "senses_inserted": stats["senses_inserted"],
+                    "examples_inserted": stats["examples_inserted"],
+                    "forms_inserted": stats["forms_inserted"],
+                    "pronunciations_inserted": stats["pronunciations_inserted"],
+                    "relations_inserted": stats["relations_inserted"],
+                    "etymologies_inserted": stats["etymologies_inserted"],
+                    "require_arabic": bool(require_arabic)
+                },
+                issues=stats["errors"],
+                metadata={"error_sample_limit": 25})
+            persist_import_report(connection, normalized_report)
             connection.commit()
-        except Exception:
+        except Exception as exc:
             connection.rollback()
+            failed_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
             connection.execute(
                 "UPDATE import_batches SET status='failed',completed_at=?,error_count=? WHERE batch_id=?",
-                (datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                 max(1, stats["invalid_json_lines"]), batch_id))
+                (failed_at, max(1, stats["invalid_json_lines"]), batch_id))
+            failed_report = build_import_report(
+                IMPORTER_NAME, IMPORTER_VERSION, source_id, manifest["dataset_version"],
+                batch_id, "failed", started_at, failed_at, [input_path],
+                counts={
+                    "records_seen": stats["records_seen"],
+                    "records_processed": stats["records_processed"],
+                    "records_inserted": stats["entries_inserted"],
+                    "records_skipped": stats["records_skipped"],
+                    "records_invalid": stats["invalid_json_lines"],
+                    "records_duplicate": None,
+                    "records_unresolved": None
+                },
+                metrics={
+                    "english_records_seen": stats["english_records_seen"],
+                    "sense_translations_inserted": stats["sense_translations_inserted"],
+                    "entry_translations_inserted": stats["entry_translations_inserted"],
+                    "senses_inserted": stats["senses_inserted"],
+                    "examples_inserted": stats["examples_inserted"],
+                    "forms_inserted": stats["forms_inserted"],
+                    "pronunciations_inserted": stats["pronunciations_inserted"],
+                    "relations_inserted": stats["relations_inserted"],
+                    "etymologies_inserted": stats["etymologies_inserted"],
+                    "require_arabic": bool(require_arabic)
+                },
+                issues=stats["errors"] + [{"issue_code": "kaikki_import_failed", "message": str(exc)}],
+                error=str(exc))
+            persist_import_report(connection, failed_report)
             connection.commit()
+            write_import_report(report_path, failed_report)
             raise
 
         stats["source_id"] = source_id
         stats["dataset_version"] = manifest["dataset_version"]
         stats["importer_version"] = IMPORTER_VERSION
-        if report_path:
-            with open(report_path, "w", encoding="utf-8") as report:
-                json.dump(stats, report, ensure_ascii=False, indent=2, sort_keys=True)
-                report.write("\n")
+        write_import_report(report_path, normalized_report)
         return stats
     finally:
         connection.close()

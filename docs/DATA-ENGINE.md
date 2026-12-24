@@ -53,6 +53,15 @@ Review states used by importers:
 
 Legal review and linguistic quality review are separate. An open license does not guarantee that every definition, relation, or example is correct.
 
+## Canonical JSON interchange and validation
+
+- `schema/canonical-lexicon.schema.json` defines the version 1 JSON interchange contract using JSON Schema Draft 2020-12.
+- A document has a dataset descriptor, a declared source catalog, and lexical entries. Each imported record retains its `source_id`; source record IDs and review states can be preserved at the individual record level.
+- The format keeps entry-level translations/relations/etymologies separate from sense-level records. A sense may have an empty definition only when it still contains at least one translation; this supports translation-only sources such as the inspected FreeDict TEI data without inventing definitions.
+- `tools/validate_lexical_json.py --input path/to/dataset.json` checks the version 1 contract, required fields, source references, unique entry/sense IDs, valid sense numbering, and supported review states. It uses only the Python standard library and can emit `--json-report report.json`.
+- `tools/validate_database.py --database data/openlexicon.sqlite` performs read-only checks for schema v7, required tables/columns, SQLite integrity, foreign-key consistency, required lexical content, provenance references, grammatical-feature JSON, and repeated-headword review candidates. It does not automatically merge headwords or homographs.
+- The demo validator `tools/validate_data.py` remains a focused check for the original demonstration JSON input; it is not a substitute for validating an imported SQLite database.
+
 ## Importers
 
 ### Demo JSON
@@ -92,7 +101,7 @@ Legal review and linguistic quality review are separate. An open license does no
 
 ### FreeDict English-Arabic TEI
 
-- `tools/import_freedict_eng_ara.py` streams the pinned `eng-ara.tei` file with ElementTree iterparse; it does not load the complete XML tree into memory.
+- `tools/import_freedict_tei.py` is the generic streaming TEI importer used for both pinned language directions. `tools/import_freedict_eng_ara.py` remains a backwards-compatible wrapper for the English→Arabic manifest.
 - `data/manifests/freedict-eng-ara-0.6.3.json` pins English→Arabic (87,424 headwords / 89,028 senses); `data/manifests/freedict-ara-eng-0.6.3.json` separately pins Arabic→English (52,996 headwords / 85,113 senses). Both record edition, commit, blob hash, language direction, and declared source counts.
 - `data/licenses/FREEDICT-ENG-ARA-COPYING`, `data/licenses/FREEDICT-ENG-ARA-AUTHORS`, and `data/licenses/FREEDICT-ENG-ARA-NOTICE.md` preserve the upstream GPL terms and contributor attribution.
 - The inspected TEI body contains translations but no English definitions or POS labels. The importer leaves definitions blank, marks POS as `other`, and attaches each Arabic translation to its exact TEI sense.

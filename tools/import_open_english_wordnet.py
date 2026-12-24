@@ -530,13 +530,6 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                     entry_created += 1
                 entry_seen += 1
                 entries_this_run += 1
-                if entries_this_run % int(commit_every) == 0:
-                    save_import_checkpoint(
-                        connection, IMPORTER_NAME, source_id,
-                        manifest["dataset_version"], "wordnet-lexical-entries",
-                        input_signature, entry_ordinal, entry_seen,
-                        batch_id=batch_id, state=lexical_state_payload(False))
-                    connection.commit()
 
                 if insert_form(connection, source_id, entry_id, external_entry_id,
                                lemma, "lemma", {}, external_entry_id, "needs_review"):
@@ -621,6 +614,15 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                                 (stage_key, "sense", external_sense_id, example_ordinal,
                                  text_value, language_attribute(example, language)))
 
+            # Commit only after the complete lexical entry, including all forms,
+            # senses, and pending examples, has been staged.
+            if entries_this_run and entries_this_run % int(commit_every) == 0:
+                save_import_checkpoint(
+                    connection, IMPORTER_NAME, source_id,
+                    manifest["dataset_version"], "wordnet-lexical-entries",
+                    input_signature, entry_ordinal, entry_seen,
+                    batch_id=batch_id, state=lexical_state_payload(False))
+                connection.commit()
 
         lexical_complete = not stop_after_limit if not lexical_complete else True
         save_import_checkpoint(
@@ -945,7 +947,8 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             "examples_added": example_inserted,
             "relations_added": relation_inserted,
             "skipped": skipped,
-            "status": status
+            "status": status,
+            "resumed_from_entry": resume_after_entry
         }
     except Exception as exc:
         if connection.in_transaction:

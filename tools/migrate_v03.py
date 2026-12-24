@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the additive OpenLexicon v0.3 SQLite migration (Python 3.8+)."""
+"""Apply OpenLexicon SQLite migrations through schema v4 (Python 3.8+)."""
 from __future__ import print_function
 
 import argparse
@@ -9,16 +9,41 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DATABASE = os.path.join(ROOT, "data", "openlexicon.sqlite")
-DEFAULT_MIGRATION = os.path.join(ROOT, "schema", "migrations", "003_multi_source.sql")
-TARGET_VERSION = 3
+DEFAULT_MIGRATION_V3 = os.path.join(ROOT, "schema", "migrations", "003_multi_source.sql")
+DEFAULT_MIGRATION_V4 = os.path.join(ROOT, "schema", "migrations", "004_wordnet_details.sql")
+TARGET_VERSION = 4
 
 
-def migrate_database(database_path=DEFAULT_DATABASE, migration_path=DEFAULT_MIGRATION):
-    """Migrate an existing v0.2 database without deleting lexical records."""
-    if not os.path.isfile(database_path):
-        raise IOError("Database does not exist: {0}".format(database_path))
+def _apply_script(connection, migration_path, expected_version):
     if not os.path.isfile(migration_path):
         raise IOError("Migration file does not exist: {0}".format(migration_path))
+    with open(migration_path, "r", encoding="utf-8") as handle:
+        script = handle.read()
+    try:
+        connection.executescript(script)
+    except Exception:
+        if connection.in_transaction:
+            connection.rollback()
+        raise
+    connection.execute("PRAGMA foreign_keys = ON")
+    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
+    if violations:
+        raise sqlite3.IntegrityError(
+            "Migration {0} created {1} foreign-key violation(s).".format(
+                expected_version, len(violations)))
+    version = connection.execute("PRAGMA user_version").fetchone()[0]
+    if version != expected_version:
+        raise RuntimeError(
+            "Migration ended at schema v{0}, expected v{1}.".format(
+                version, expected_version))
+
+
+def migrate_database(database_path=DEFAULT_DATABASE,
+                     migration_v3_path=DEFAULT_MIGRATION_V3,
+                     migration_v4_path=DEFAULT_MIGRATION_V4):
+    """Upgrade v0.2/v0.3 databases in order without deleting lexical content."""
+    if not os.path.isfile(database_path):
+        raise IOError("Database does not exist: {0}".format(database_path))
 
     connection = sqlite3.connect(database_path)
     try:
@@ -28,8 +53,6 @@ def migrate_database(database_path=DEFAULT_DATABASE, migration_path=DEFAULT_MIGR
             raise ValueError(
                 "Database schema version {0} is newer than this application ({1}).".format(
                     version, TARGET_VERSION))
-        if version >= TARGET_VERSION:
-            return {"previous_version": version, "current_version": version, "changed": False}
 
         required = connection.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name IN "
@@ -40,38 +63,31 @@ def migrate_database(database_path=DEFAULT_DATABASE, migration_path=DEFAULT_MIGR
         if missing:
             raise ValueError("Not a recognized OpenLexicon database; missing tables: " + ", ".join(missing))
 
-        with open(migration_path, "r", encoding="utf-8") as handle:
-            script = handle.read()
-        try:
-            connection.executescript(script)
-        except Exception:
-            if connection.in_transaction:
-                connection.rollback()
-            raise
+        current = version
+        if current < 3:
+            _apply_script(connection, migration_v3_path, 3)
+            current = 3
+        if current < 4:
+            _apply_script(connection, migration_v4_path, 4)
+            current = 4
 
-        connection.execute("PRAGMA foreign_keys = ON")
-        violations = connection.execute("PRAGMA foreign_key_check").fetchall()
-        if violations:
-            raise sqlite3.IntegrityError(
-                "Migration created {0} foreign-key violation(s).".format(len(violations)))
-
-        final_version = connection.execute("PRAGMA user_version").fetchone()[0]
-        if final_version != TARGET_VERSION:
-            raise RuntimeError(
-                "Migration ended at schema version {0}, expected {1}.".format(
-                    final_version, TARGET_VERSION))
-        return {"previous_version": version, "current_version": final_version, "changed": True}
+        return {
+            "previous_version": version,
+            "current_version": current,
+            "changed": current != version
+        }
     finally:
         connection.close()
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Migrate OpenLexicon SQLite to schema v0.3")
+    parser = argparse.ArgumentParser(description="Migrate OpenLexicon SQLite to the latest schema")
     parser.add_argument("--database", default=DEFAULT_DATABASE)
-    parser.add_argument("--migration", default=DEFAULT_MIGRATION)
+    parser.add_argument("--migration-v3", default=DEFAULT_MIGRATION_V3)
+    parser.add_argument("--migration-v4", default=DEFAULT_MIGRATION_V4)
     args = parser.parse_args(argv)
     try:
-        result = migrate_database(args.database, args.migration)
+        result = migrate_database(args.database, args.migration_v3, args.migration_v4)
     except (IOError, OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
         print("Migration failed: {0}".format(exc), file=sys.stderr)
         return 1

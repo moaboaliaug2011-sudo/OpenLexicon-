@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS forms (
     UNIQUE(entry_id, normalized_form, form_type, grammatical_features_json, source_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_forms_lookup ON forms(language_code, normalized_form);
+CREATE INDEX IF NOT EXISTS idx_forms_lookup ON forms(normalized_form);
 
 CREATE TABLE IF NOT EXISTS synsets (
     synset_id TEXT PRIMARY KEY,

@@ -1,0 +1,14 @@
+{
+  "source_id": "tatoeba-en-ar-2026-12-19",
+  "name": "Tatoeba English-Arabic sentence pairs",
+  "source_url": "https://tatoeba.org/en/downloads",
+  "dataset_version": "2026-12-19",
+  "retrieved_at": null,
+  "language_en": "eng",
+  "language_ar": "ara",
+  "license_id": "CC-BY-2.0-FR",
+  "license_url": "https://tatoeba.org/en/terms_of_use",
+  "attribution_text": "Tatoeba sentence contributors are credited individually. English and Arabic contributor usernames and upstream sentence IDs are retained for each imported pair.",
+  "license_status": "approved",
+  "notes": "Text-only English-Arabic sentence pairs. Sentence content is not linked to a dictionary sense. Audio files are not imported; their licenses are separate and contributor-specific."
+}

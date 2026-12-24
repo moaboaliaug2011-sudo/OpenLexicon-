@@ -218,6 +218,11 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
     return labels[type] || type;
   }
 
+  function partOfSpeechLabel(value) {
+    if (!value || value === "other") return "غير محدد في المصدر";
+    return value;
+  }
+
   function renderSense(sense) {
     var translations = sense.translations.filter(function (item) { return item.language_code === "ar"; });
     var examples = sense.examples.map(function (example) {
@@ -262,8 +267,9 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
     }
     return '<section class="sense">' +
       '<div class="sensehead"><span class="sensenumber">المعنى ' + sense.number + '</span>' +
-      '<span class="pos">' + escapeHtml(sense.part_of_speech) + '</span></div>' +
-      '<p class="definition">' + escapeHtml(sense.definition) + '</p>' +
+      '<span class="pos">' + escapeHtml(partOfSpeechLabel(sense.part_of_speech)) + '</span></div>' +
+      (sense.definition ? '<p class="definition">' + escapeHtml(sense.definition) + '</p>' :
+        '<p class="source-note">المصدر لا يوفّر تعريفًا باللغة الإنجليزية لهذا المعنى.</p>') +
       '<div class="translations">' + (translations.length ? translations.map(function (item) {
         return '<span class="translation">' + escapeHtml(item.text) + '</span>';
       }).join("") : '<span class="pill">لا توجد ترجمة عربية مسجلة</span>') + '</div>' +
@@ -338,7 +344,7 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
       }).join("") : '';
     return '<article class="entry"><div class="entryhead"><div class="wordwrap">' +
       '<div class="word">' + escapeHtml(entry.word) + '</div>' +
-      '<div class="entrymeta">' + escapeHtml(entry.part_of_speech || "") +
+      '<div class="entrymeta">' + escapeHtml(partOfSpeechLabel(entry.part_of_speech)) +
       (pronunciation ? ' · ' + escapeHtml(pronunciation) : '') + '</div></div>' +
       '<button type="button" class="iconbtn ' + (favorite ? 'saved' : '') +
       '" data-favorite="' + escapeHtml(entry.entry_id) + '" aria-pressed="' + favorite + '">' +

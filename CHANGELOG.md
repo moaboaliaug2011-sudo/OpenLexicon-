@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- Added schema migration 009 with durable import checkpoints.
+- Added automatic resume-after-interruption for chunk-committing Kaikki JSONL and FreeDict TEI imports, with explicit `--restart` support.
+- Checkpoints are saved atomically with imported records; changed input identities are rejected instead of mixing dataset revisions.
+- WordNet and Tatoeba checkpoint integration remains planned.
+
+## Unreleased — import report history
 - Added schema migration 008 with persistent normalized import-batch reports and bounded issue samples.
 - Added a shared report format for WordNet, Kaikki, FreeDict, and Tatoeba, with JSON export and recent-history inspection.
 

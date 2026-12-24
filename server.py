@@ -92,6 +92,30 @@ def entry_payload(connection, entry_id):
             "SELECT t.tag_type, t.tag_value FROM tags t "
             "JOIN sense_tags st ON st.tag_id = t.tag_id WHERE st.sense_id = ? ORDER BY t.tag_type, t.tag_value",
             (sid,)).fetchall()
+        concepts = connection.execute(
+            "SELECT sy.synset_id, sy.external_id, sy.ili_id, sy.part_of_speech, sy.definition "
+            "FROM sense_synsets ss JOIN synsets sy ON sy.synset_id = ss.synset_id "
+            "WHERE ss.sense_id = ? ORDER BY sy.source_id, sy.external_id",
+            (sid,)).fetchall()
+        semantic_relations = connection.execute(
+            "SELECT sr.relation_type, sr.target_external_id, target.ili_id AS target_ili_id, "
+            "target.definition AS target_definition, GROUP_CONCAT(DISTINCT target_entry.lemma) AS target_lemmas "
+            "FROM sense_synsets ss "
+            "JOIN semantic_relations sr ON sr.source_synset_id = ss.synset_id "
+            "LEFT JOIN synsets target ON target.synset_id = sr.target_synset_id "
+            "LEFT JOIN sense_synsets target_ss ON target_ss.synset_id = target.synset_id "
+            "LEFT JOIN senses target_sense ON target_sense.sense_id = target_ss.sense_id "
+            "LEFT JOIN entries target_entry ON target_entry.entry_id = target_sense.entry_id "
+            "WHERE ss.sense_id = ? "
+            "GROUP BY sr.relation_id ORDER BY sr.relation_type, sr.target_external_id",
+            (sid,)).fetchall()
+        sense_relations = connection.execute(
+            "SELECT sr.relation_type, sr.target_external_id, target_entry.lemma AS target_lemma, "
+            "sr.note FROM sense_relations sr "
+            "LEFT JOIN senses target_sense ON target_sense.sense_id = sr.target_sense_id "
+            "LEFT JOIN entries target_entry ON target_entry.entry_id = target_sense.entry_id "
+            "WHERE sr.source_sense_id = ? ORDER BY sr.relation_type, sr.target_external_id",
+            (sid,)).fetchall()
         source = connection.execute(
             "SELECT name, license_id, license_status, source_url FROM sources WHERE source_id = ?",
             (sense["source_id"],)).fetchone()
@@ -106,6 +130,9 @@ def entry_payload(connection, entry_id):
             "translations": [dict(row) for row in translations],
             "examples": [dict(row) for row in examples],
             "relations": [dict(row) for row in relations],
+            "concepts": [dict(row) for row in concepts],
+            "semantic_relations": [dict(row) for row in semantic_relations],
+            "sense_relations": [dict(row) for row in sense_relations],
             "collocations": [dict(row) for row in collocations],
             "tags": [dict(row) for row in tags],
             "source": dict(source) if source else None

@@ -13,7 +13,7 @@ The source comparison, current data-size figures, licensing notes, import priori
 | Kaikki / Wiktionary | Definitions, translations, forms, IPA, labels, etymology | CC BY-SA and GFDL; external material and contributor-attribution review required | Selective JSONL adapter, manifest, and notice implemented; full import and redistribution on hold pending rights review |
 | Open English WordNet 2026 | English senses, synsets, semantic relations, forms, examples | CC BY 4.0 plus the Princeton WordNet 3.1 notice; attribute both upstream projects and retain the full WNDB_License notice | Streaming adapter implemented; full dataset is downloaded separately and not committed |
 | Arabic WordNet 4.1 | Arabic lexical entries and aligned concepts | Dataset states CC BY 4.0; author page also shows a TDM reservation; AI-assisted translation methodology | Hold pending clarification of automated-processing rights and quality review |
-| FreeDict EN–AR / AR–EN | Direct bilingual mappings | Each dictionary has its own license in its TEI header; FreeDict says most dictionaries are GPL | Hold until exact archive headers and upstream source are checked |
+| FreeDict EN–AR | Direct English-to-Arabic translations | The pinned TEI header states GPL-2.0-or-later; preserve the full COPYING and AUTHORS files; legal packaging review required | Streaming TEI importer, manifest, full GPL text, AUTHORS file, and notice implemented; full data import and separate-pack release remain on hold |
 | Tatoeba | Bilingual examples | The standard text export is CC BY 2.0 FR; a separate CC0 subset exists; audio licenses vary by contributor | Text-only adapter implemented for the reviewed CC BY 2.0 FR export. It preserves both sentence IDs, URLs, contributor usernames, and pair-level attribution; CC0 and audio are not imported by this adapter |
 | Wikidata Lexemes | Lemmas, senses, forms, grammatical features | Structured data is CC0 | Supplementary morphology source |
 | Open Multilingual Wordnet | Multilingual concept links | Component licenses vary | Inspect each component separately |
@@ -27,11 +27,11 @@ The source comparison, current data-size figures, licensing notes, import priori
 4. When rights differ by item (for example, Tatoeba audio or text records), preserve item-level rights and attribution. A dataset-level license alone is not sufficient.
 5. Do not merge two records solely because their spelling matches. Keep homographs, parts of speech, and sense boundaries separate.
 6. A translated sentence pair is not proof that the sentence illustrates a particular lexical sense. Keep general sentence pairs separate unless a reliable sense link exists or a reviewer approves it.
-6. Do not attach an example, synonym, or translation to a sense unless the source provides a reliable relation or the link has been reviewed.
-7. Do not import data from proprietary dictionaries or APIs unless explicit permission and the applicable terms permit the intended use.
-8. Do not put large upstream datasets into the application-code repository. Prefer versioned data packs with their own manifests and license notices; see [DATA-PACKS.md](docs/DATA-PACKS.md).
-9. Prefer streaming parsers and bounded batches. Do not load multi-gigabyte dumps into memory.
-10. An item stays pending review until its provenance and rights are verified; pending or rejected items must not be presented as approved content.
+7. Do not attach an example, synonym, or translation to a sense unless the source provides a reliable relation or the link has been reviewed.
+8. Do not import data from proprietary dictionaries or APIs unless explicit permission and the applicable terms permit the intended use.
+9. Do not put large upstream datasets into the application-code repository. Prefer versioned data packs with their own manifests and license notices; see [DATA-PACKS.md](docs/DATA-PACKS.md).
+10. Prefer streaming parsers and bounded batches. Do not load multi-gigabyte dumps into memory.
+11. An item stays pending review until its provenance and rights are verified; pending or rejected items must not be presented as approved content.
 
 ## Required dataset manifest fields
 
@@ -58,10 +58,12 @@ The importer uses the core 2026 GWN-LMF XML release, not the Plus edition. Keep 
 
 - Kaikki/Wiktionary: apply the terms listed for the exact Wiktionary-derived dump.
 - Open English WordNet: preserve the CC BY 4.0 notice and the full WordNet 3.1 notice; attribute both the Open English WordNet team and Princeton WordNet, indicate modifications, and do not use the Princeton name in advertising or publicity pertaining to distribution.
-- FreeDict: inspect the exact dictionary's TEI header; do not assume all FreeDict dictionaries have the same license.
+- FreeDict EN–AR: the pinned 0.6.3 TEI header explicitly states GPL-2.0-or-later. Preserve the upstream COPYING and AUTHORS files; this finding does not apply automatically to AR–EN or any other FreeDict dictionary.
 - Tatoeba: check text and audio separately and preserve author attribution.
 - Arabic WordNet 4.1: resolve the TDM reservation question before automated extraction or redistribution.
 - Open Multilingual Wordnet: inspect the license of each component.
+
+The FreeDict EN–AR adapter exists for the pinned 0.6.3 TEI source. It preserves translation-only senses, does not invent English definitions or part-of-speech labels, and has synthetic-fixture tests. The actual source file has not yet been imported into the project database; its output is pending legal packaging review and must remain a separate GPL-2.0-or-later pack. See [the notice](data/licenses/FREEDICT-ENG-ARA-NOTICE.md).
 
 The Kaikki/Wiktionary adapter exists, but its manifest is pending_review. It has been tested with synthetic fixtures only; the full upstream dump has not been imported, and no redistributable Kaikki pack has been approved. See [the notice](data/licenses/KAIKKI-WIKTIONARY-NOTICE.md) and [the pack architecture](docs/DATA-PACKS.md).
 

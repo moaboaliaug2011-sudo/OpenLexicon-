@@ -181,7 +181,7 @@ class OpenEnglishWordNetImporterTests(unittest.TestCase):
         self.assertEqual(checkpoint[0], "1")
         self.assertFalse(json.loads(checkpoint[1])["complete"])
         self.assertEqual(db.execute(
-            "SELECT COUNT(*) FROM entries WHERE source_id='open-english-wordnet-2026-test'"
+            "SELECT COUNT(*) FROM entry_sources WHERE source_id='open-english-wordnet-2026-test'"
         ).fetchone()[0], 1)
         self.assertEqual(db.execute(
             "SELECT COUNT(*) FROM wordnet_pending_senses"
@@ -198,7 +198,7 @@ class OpenEnglishWordNetImporterTests(unittest.TestCase):
 
         db = sqlite3.connect(self.database)
         self.assertEqual(db.execute(
-            "SELECT COUNT(*) FROM entries WHERE source_id='open-english-wordnet-2026-test'"
+            "SELECT COUNT(*) FROM entry_sources WHERE source_id='open-english-wordnet-2026-test'"
         ).fetchone()[0], 4)
         self.assertEqual(db.execute(
             "SELECT COUNT(*) FROM senses WHERE source_id='open-english-wordnet-2026-test'"

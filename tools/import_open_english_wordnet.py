@@ -324,9 +324,6 @@ def _create_temp_tables(connection):
         "owner_type TEXT NOT NULL, owner_external_id TEXT NOT NULL, "
         "ordinal INTEGER NOT NULL, sentence TEXT NOT NULL, language TEXT)")
     connection.execute(
-        "CREATE TEMP TABLE wn_pending_sense_behaviours ("
-        "sense_external_id TEXT NOT NULL, behaviour_external_id TEXT NOT NULL)")
-    connection.execute(
         "CREATE TEMP TABLE wn_pending_synset_examples ("
         "synset_external_id TEXT NOT NULL, ordinal INTEGER NOT NULL, "
         "sentence TEXT NOT NULL, language TEXT)")
@@ -517,12 +514,6 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                             ("sense", external_sense_id, example_ordinal,
                              text_value, language_attribute(example, language)))
 
-                if subcat:
-                    for behaviour_id in subcat.split():
-                        connection.execute(
-                            "INSERT INTO wn_pending_sense_behaviours "
-                            "(sense_external_id,behaviour_external_id) VALUES (?,?)",
-                            (external_sense_id, behaviour_id))
 
         # Pass 2: synsets and semantic relations. Only concepts referenced by imported entries are retained.
         for synset_element in iter_lmf_elements(input_path, "Synset"):

@@ -131,6 +131,14 @@ class FreeDictImporterTests(unittest.TestCase):
         db = sqlite3.connect(self.database)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM entries WHERE source_id='freedict-test-0.6.3'").fetchone()[0], 3)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM translations t JOIN senses s ON s.sense_id=t.sense_id JOIN entries e ON e.entry_id=s.entry_id WHERE e.source_id='freedict-test-0.6.3'").fetchone()[0], 4)
+        self.assertNotEqual(first["batch_id"], second["batch_id"])
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM import_batches WHERE source_id='freedict-test-0.6.3'"
+        ).fetchone()[0], 2)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM import_batch_reports r JOIN import_batches b "
+            "ON b.batch_id=r.batch_id WHERE b.source_id='freedict-test-0.6.3'"
+        ).fetchone()[0], 2)
         db.close()
 
     def test_reverse_arabic_english_manifest_stores_correct_language_direction(self):

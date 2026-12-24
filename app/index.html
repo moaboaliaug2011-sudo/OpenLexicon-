@@ -72,7 +72,7 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
 <body>
 <main class="shell">
   <div class="topline">
-    <div class="brand"><div class="brandmark">O</div><div><div class="brandname">OpenLexicon</div><div class="version">OPEN DICTIONARY PROJECT · 0.2 DATA ENGINE</div></div></div>
+    <div class="brand"><div class="brandmark">O</div><div><div class="brandname">OpenLexicon</div><div class="version">OPEN DICTIONARY PROJECT · 0.3 DATA ENGINE</div></div></div>
     <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">يتصل بقاعدة البيانات...</span></div>
   </div>
 
@@ -222,6 +222,15 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
     var pronunciation = entry.pronunciations.map(function (item) {
       return item.ipa + (item.variety && item.variety !== "unspecified" ? " · " + item.variety : "");
     }).join(" | ");
+    var inflections = (entry.forms || []).filter(function (item) {
+      return item.form_type !== "lemma";
+    });
+    var formsBlock = inflections.length ?
+      '<div class="sectionlabel">صيغ وتصريفات</div><div class="pills">' +
+      inflections.map(function (item) {
+        return '<button type="button" class="relation" data-search-word="' + escapeHtml(item.form) +
+          '" title="' + escapeHtml(item.form_type) + '">' + escapeHtml(item.form) + '</button>';
+      }).join(" · ") + '</div>' : '';
     return '<article class="entry"><div class="entryhead"><div class="wordwrap">' +
       '<div class="word">' + escapeHtml(entry.word) + '</div>' +
       '<div class="entrymeta">' + escapeHtml(entry.part_of_speech || "") +
@@ -229,7 +238,7 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
       '<button type="button" class="iconbtn ' + (favorite ? 'saved' : '') +
       '" data-favorite="' + escapeHtml(entry.entry_id) + '" aria-pressed="' + favorite + '">' +
       (favorite ? "★ محفوظة" : "☆ حفظ") + '</button></div>' +
-      entry.senses.map(renderSense).join("") + '</article>';
+      formsBlock + entry.senses.map(renderSense).join("") + '</article>';
   }
 
   function showMessage(title, text) {

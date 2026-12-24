@@ -1,0 +1,12 @@
+{
+  "source_id": "open-english-wordnet-2026",
+  "name": "Open English WordNet 2026",
+  "source_url": "https://en-word.net/",
+  "dataset_version": "2026",
+  "retrieved_at": null,
+  "license_id": "CC-BY-4.0 (Open English WordNet) + WordNet 3.1 attribution notice",
+  "license_url": "https://github.com/globalwordnet/english-wordnet/blob/2026-edition/LICENSE.md",
+  "attribution_text": "Contains material from Open English WordNet 2026 and material derived from Princeton University WordNet 3.1. Attribution must be given to both the Open English WordNet team and Princeton WordNet. Modified by OpenLexicon through GWN-LMF XML import, normalization, and SQLite conversion. No endorsement by either upstream project is implied.",
+  "license_status": "approved",
+  "notes": "Keep LICENSE.md and WNDB_License.txt notices with any redistributed data pack. The Princeton name must not be used in advertising or publicity pertaining to distribution. The upstream 2026 release date is 2026-12-11. The application code license does not relicense this dataset."
+}

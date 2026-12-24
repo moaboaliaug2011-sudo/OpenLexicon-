@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — v0.6 FreeDict English-Arabic TEI importer
+- Added a Python 3.8+ streaming TEI importer pinned to FreeDict English-Arabic edition 0.6.3.
+- Preserved each TEI sense and its Arabic translation; did not invent English definitions or parts of speech absent from the source.
+- Added source-blob verification, header and headword/sense-count checks, deterministic IDs, provenance, partial imports, and idempotent reruns.
+- Preserved the complete upstream GPL COPYING file and AUTHORS list; kept the source manifest pending legal packaging review as a separate GPL-2.0-or-later data pack.
+- Added synthetic-fixture tests and UI hints for translation-only entries. The full upstream dataset has not yet been imported.
+
 ## Unreleased — v0.6 Kaikki/Wiktionary selective importer and data-pack design
 - Added schema migration 007 for entry-level translations, unassigned lexical relations, and etymology records. These are kept separate from sense-level data.
 - Added a Python 3.8+ streaming JSONL / gzip JSONL importer for English Wiktionary records extracted by Wiktextract.

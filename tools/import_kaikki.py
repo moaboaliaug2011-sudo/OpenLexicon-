@@ -516,6 +516,7 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
             connection, IMPORTER_NAME, source_id, manifest["dataset_version"],
             "jsonl-records", input_signature, restart=restart)
         resume_after_line = int(checkpoint["cursor_value"]) if checkpoint else 0
+        resume_after_records = int(checkpoint["records_committed"]) if checkpoint else 0
         started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
         batch_id = "batch-" + uuid.uuid4().hex
         connection.execute(
@@ -727,7 +728,8 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
                         save_import_checkpoint(
                             connection, IMPORTER_NAME, source_id,
                             manifest["dataset_version"], "jsonl-records",
-                            input_signature, line_number, line_number,
+                            input_signature, line_number,
+                            resume_after_records + source_record_count,
                             batch_id=batch_id,
                             state={"line_number": line_number})
                         connection.commit()
@@ -741,7 +743,8 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
                 save_import_checkpoint(
                     connection, IMPORTER_NAME, source_id,
                     manifest["dataset_version"], "jsonl-records",
-                    input_signature, last_line_number, last_line_number,
+                    input_signature, last_line_number,
+                    resume_after_records + source_record_count,
                     batch_id=batch_id,
                     state={"line_number": last_line_number})
             else:

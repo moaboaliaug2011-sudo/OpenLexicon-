@@ -53,13 +53,13 @@ python tools\import_to_sqlite.py
 python -m unittest discover -s tests -v
 ```
 
-The demo importer creates data/openlexicon.sqlite and rebuilds that target when invoked. Back up any database you need before rerunning it. The generated SQLite file is local and must not be committed. Existing databases can be upgraded without rebuilding by running python tools\\migrate_v03.py; the migration preserves existing entries and upgrades the schema through version 9, including indexes, entry-level lexical data, persistent import reports, and resumable import checkpoints.
+The demo importer creates data/openlexicon.sqlite and rebuilds that target when invoked. Back up any database you need before rerunning it. The generated SQLite file is local and must not be committed. Existing databases can be upgraded without rebuilding by running python tools\\migrate_v03.py; the migration preserves existing entries and upgrades the schema through version 10, including indexes, entry-level lexical data, persistent import reports, checkpoints, and durable staging for multi-phase importers.
 
 GitHub Actions checks the data pipeline and unit tests on Ubuntu and Windows across Python 3.8, 3.11, 3.13, 3.14, and 3.15.
 
 ## Import Open English WordNet 2026
 
-The repository includes a streaming importer for the official GWN-LMF XML release. Download the core 2026 edition from https://en-word.net/static/english-wordnet-2026.xml.gz, then run:
+The repository includes a streaming importer for the official GWN-LMF XML release. It checkpoints complete lexical entries and preserves intermediate sense/example data in SQLite; an interrupted synset pass can be replayed without repeating the completed lexical-entry pass. Download the core 2026 edition from https://en-word.net/static/english-wordnet-2026.xml.gz, then run:
 
 ```bat
 python tools\\import_open_english_wordnet.py --input "C:\Dictionaries\\english-wordnet-2026.xml.gz"
@@ -71,7 +71,7 @@ Keep the full attribution/license notices in data/licenses/OPEN-ENGLISH-WORDNET-
 
 ## Import Tatoeba English-Arabic examples
 
-The repository includes a streaming text-only Tatoeba importer. It stores the English sentence, its linked Arabic sentence, each contributor username, both upstream sentence IDs, and direct sentence URLs. It accepts plain TSV, gzip/bzip2 TSV, and `.tar.bz2` archives without extracting them to a folder.
+The repository includes a streaming text-only Tatoeba importer. Its sentence and link files are checkpointed independently, and staged sentences are retained between partial runs. It stores the English sentence, its linked Arabic sentence, each contributor username, both upstream sentence IDs, and direct sentence URLs. It accepts plain TSV, gzip/bzip2 TSV, and `.tar.bz2` archives without extracting them to a folder.
 
 1. Download `sentences_detailed.tar.bz2` and `links.tar.bz2` from the [official Tatoeba downloads page](https://tatoeba.org/en/downloads).
 2. Ensure that the disk has enough free space. The importer stages the English and Arabic sentences in a temporary SQLite table on disk rather than keeping the full export in RAM.

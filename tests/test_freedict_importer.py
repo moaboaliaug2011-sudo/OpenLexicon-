@@ -7,6 +7,7 @@ import unittest
 
 from tools.import_to_sqlite import import_dataset
 from tools.import_freedict_eng_ara import import_freedict, git_blob_sha
+from tools.import_freedict_tei import import_freedict_tei
 from server import search_database, get_entry_by_id
 
 
@@ -38,6 +39,10 @@ class FreeDictImporterTests(unittest.TestCase):
                 "source_url": "https://github.com/freedict/fd-dictionaries/tree/master/eng-ara",
                 "dataset_version": "0.6.3-test",
                 "edition": "0.6.3",
+                "expected_title": "English-Arabic FreeDict Dictionary",
+                "headword_language_code": "en",
+                "translation_language_code": "ar",
+                "tei_url": "https://github.com/freedict/fd-dictionaries/blob/master/eng-ara/eng-ara.tei",
                 "expected_entries": 3,
                 "expected_senses": 4,
                 "license_id": "GPL-2.0-or-later",
@@ -121,6 +126,68 @@ class FreeDictImporterTests(unittest.TestCase):
         db = sqlite3.connect(self.database)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM entries WHERE source_id='freedict-test-0.6.3'").fetchone()[0], 3)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM translations t JOIN senses s ON s.sense_id=t.sense_id JOIN entries e ON e.entry_id=s.entry_id WHERE e.source_id='freedict-test-0.6.3'").fetchone()[0], 4)
+        db.close()
+
+    def test_reverse_arabic_english_manifest_stores_correct_language_direction(self):
+        reverse_manifest = os.path.join(self.temp, "ara-eng-manifest.json")
+        reverse_tei = os.path.join(self.temp, "ara-eng.tei")
+        reverse_xml = '''<?xml version="1.0" encoding="UTF-8"?>
+<TEI xmlns="http://www.tei-c.org/ns/1.0">
+  <teiHeader><fileDesc>
+    <titleStmt><title>Arabic-English FreeDict Dictionary</title></titleStmt>
+    <editionStmt><edition>0.6.3</edition></editionStmt>
+    <extent>2 headwords</extent>
+    <publicationStmt><availability status="free">
+      <p>GNU General Public License ver. 2.0 and any later version</p>
+      <ref target="https://www.gnu.org/licenses/gpl-2.0.html">GPL</ref>
+    </availability></publicationStmt>
+  </fileDesc></teiHeader>
+  <text><body>
+    <entry><form><orth>بنك</orth></form>
+      <sense n="1"><cit type="trans"><quote>bank</quote></cit></sense>
+      <sense n="2"><cit type="trans"><quote>financial institution</quote></cit></sense>
+    </entry>
+    <entry><form><orth>كتاب</orth></form>
+      <sense><cit type="trans"><quote>book</quote></cit></sense>
+    </entry>
+  </body></text>
+</TEI>'''
+        with open(reverse_tei, "w", encoding="utf-8") as handle:
+            handle.write(reverse_xml)
+        with open(reverse_manifest, "w", encoding="utf-8") as handle:
+            json.dump({
+                "source_id": "freedict-ara-eng-test",
+                "name": "FreeDict Arabic-English test fixture",
+                "source_url": "https://github.com/freedict/fd-dictionaries/tree/master/ara-eng",
+                "tei_url": "https://github.com/freedict/fd-dictionaries/blob/master/ara-eng/ara-eng.tei",
+                "dataset_version": "0.6.3-test",
+                "edition": "0.6.3",
+                "expected_title": "Arabic-English FreeDict Dictionary",
+                "headword_language_code": "ar",
+                "translation_language_code": "en",
+                "expected_entries": 2,
+                "expected_senses": 3,
+                "source_file_git_blob_sha": git_blob_sha(reverse_tei),
+                "license_id": "GPL-2.0-or-later",
+                "license_url": "https://www.gnu.org/licenses/gpl-2.0.html",
+                "attribution_text": "FreeDict Arabic-English test fixture.",
+                "license_status": "pending_review"
+            }, handle)
+        stats = import_freedict_tei(reverse_tei, self.database, reverse_manifest)
+        self.assertEqual(stats["headword_language_code"], "ar")
+        self.assertEqual(stats["translation_language_code"], "en")
+        db = sqlite3.connect(self.database)
+        row = db.execute(
+            "SELECT e.language_code,e.lemma,t.language_code,t.text "
+            "FROM entries e JOIN senses s ON s.entry_id=e.entry_id "
+            "JOIN translations t ON t.sense_id=s.sense_id "
+            "WHERE e.source_id='freedict-ara-eng-test' AND e.lemma='بنك' "
+            "ORDER BY s.sense_number LIMIT 1").fetchone()
+        self.assertEqual(row, ("ar", "بنك", "en", "bank"))
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM translations t JOIN senses s ON s.sense_id=t.sense_id "
+            "JOIN entries e ON e.entry_id=s.entry_id "
+            "WHERE e.source_id='freedict-ara-eng-test' AND t.language_code='en'").fetchone()[0], 3)
         db.close()
 
     def test_source_blob_hash_mismatch_is_rejected(self):

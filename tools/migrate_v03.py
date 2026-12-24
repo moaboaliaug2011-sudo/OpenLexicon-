@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply OpenLexicon SQLite migrations through schema v6 (Python 3.8+)."""
+"""Apply OpenLexicon SQLite migrations through schema v7 (Python 3.8+)."""
 from __future__ import print_function
 
 import argparse
@@ -13,7 +13,8 @@ DEFAULT_MIGRATION_V3 = os.path.join(ROOT, "schema", "migrations", "003_multi_sou
 DEFAULT_MIGRATION_V4 = os.path.join(ROOT, "schema", "migrations", "004_wordnet_details.sql")
 DEFAULT_MIGRATION_V5 = os.path.join(ROOT, "schema", "migrations", "005_query_indexes.sql")
 DEFAULT_MIGRATION_V6 = os.path.join(ROOT, "schema", "migrations", "006_bilingual_examples.sql")
-TARGET_VERSION = 6
+DEFAULT_MIGRATION_V7 = os.path.join(ROOT, "schema", "migrations", "007_entry_level_lexical_data.sql")
+TARGET_VERSION = 7
 
 
 def _apply_script(connection, migration_path, expected_version):
@@ -44,7 +45,8 @@ def migrate_database(database_path=DEFAULT_DATABASE,
                      migration_v3_path=DEFAULT_MIGRATION_V3,
                      migration_v4_path=DEFAULT_MIGRATION_V4,
                      migration_v5_path=DEFAULT_MIGRATION_V5,
-                     migration_v6_path=DEFAULT_MIGRATION_V6):
+                     migration_v6_path=DEFAULT_MIGRATION_V6,
+                     migration_v7_path=DEFAULT_MIGRATION_V7):
     """Upgrade older OpenLexicon databases in order without deleting lexical content."""
     if not os.path.isfile(database_path):
         raise IOError("Database does not exist: {0}".format(database_path))
@@ -80,6 +82,9 @@ def migrate_database(database_path=DEFAULT_DATABASE,
         if current < 6:
             _apply_script(connection, migration_v6_path, 6)
             current = 6
+        if current < 7:
+            _apply_script(connection, migration_v7_path, 7)
+            current = 7
 
         return {
             "previous_version": version,
@@ -97,10 +102,11 @@ def main(argv=None):
     parser.add_argument("--migration-v4", default=DEFAULT_MIGRATION_V4)
     parser.add_argument("--migration-v5", default=DEFAULT_MIGRATION_V5)
     parser.add_argument("--migration-v6", default=DEFAULT_MIGRATION_V6)
+    parser.add_argument("--migration-v7", default=DEFAULT_MIGRATION_V7)
     args = parser.parse_args(argv)
     try:
         result = migrate_database(
-            args.database, args.migration_v3, args.migration_v4, args.migration_v5, args.migration_v6)
+            args.database, args.migration_v3, args.migration_v4, args.migration_v5, args.migration_v6, args.migration_v7)
     except (IOError, OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
         print("Migration failed: {0}".format(exc), file=sys.stderr)
         return 1

@@ -64,8 +64,9 @@
 - [x] Keep Tatoeba examples separate when the source does not identify a specific dictionary sense
 - [ ] Build reviewed sense-aware example linking and human review
 - [x] Audit the pinned FreeDict EN–AR 0.6.3 TEI header and add a streaming importer with GPL notice, AUTHORS, and synthetic-fixture tests
-- [ ] Run the full FreeDict EN–AR import; review bilingual mapping quality and confirm separate GPL data-pack distribution
-- [ ] Audit the distinct AR–EN TEI license and quality; do not infer it from EN–AR
+- [ ] Run the full FreeDict EN–AR and AR–EN imports; review both directions for spelling, coverage, duplicate quality, and mapping quality
+- [x] Audit the distinct AR–EN 0.6.3 TEI header and pin its own source hash, counts, GPL manifest, and notice
+- [ ] Complete legal review for both separate GPL data packs and their relationship to the MIT application
 - [ ] Resolve Arabic WordNet 4.1 TDM terms before any automated import
 - [ ] Add Arabic normalization and morphology-aware lookup
 
@@ -73,7 +74,7 @@
 
 - [x] Document separate application-code and dictionary-data distribution
 - [x] Define versioned offline data-pack metadata, integrity validation, and in-app installation flow
-- [ ] Complete legal review for separate GPL-2.0-or-later FreeDict pack and its relationship to the MIT application
+- [ ] Complete legal review for separate GPL-2.0-or-later FreeDict EN–AR and AR–EN packs and their relationship to the MIT application
 - [ ] Build reproducible source-specific SQLite packs after their licenses are approved
 - [ ] Publish a public pack catalog and versioned release assets
 - [ ] Implement in-app download, checksum verification, safe installation, update, and removal

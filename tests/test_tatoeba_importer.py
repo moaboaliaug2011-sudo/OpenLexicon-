@@ -56,7 +56,6 @@ class TatoebaImporterTests(unittest.TestCase):
         with open(self.links_path, "w", encoding="utf-8", newline="") as handle:
             handle.write("1\t2\n")
             handle.write("2\t1\n")
-            handle.write("3\t4\n")
             handle.write("4\t3\n")
             handle.write("1\t5\n")
             handle.write("5\t6\n")

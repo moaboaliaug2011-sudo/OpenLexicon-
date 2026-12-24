@@ -24,19 +24,45 @@
 - [x] Run the automated data and unit-test pipeline on Windows and Ubuntu
 - [x] Improve the Windows launcher and minimum-version check
 
-## v0.3 — Lexical quality and content
-- [ ] Add a documented canonical JSON schema
-- [ ] Add source-specific adapters for approved open datasets
-- [ ] Add a review workflow for translations and examples
-- [ ] Add homographs, multiword expressions, and richer morphology
-- [ ] Add sense-level relationship disambiguation
-- [ ] Review vocabulary levels and domain/register labels
-- [ ] Add search ranking, spelling suggestions, and Arabic normalization
+## v0.2.2 — Dataset research
+- [x] Compare leading learner dictionaries and dictionary apps
+- [x] Research open lexical datasets and their formats
+- [x] Record license, attribution, size, freshness, and quality risks
+- [x] Prioritize candidate datasets for staged import
+- [x] Identify schema gaps that must be addressed before multi-source import
+- [x] Publish the Arabic data research report (DATA-RESEARCH-AR.md)
+
+## v0.3 — Multi-source data foundation
+- [ ] Add a canonical lexical data model and documented JSON schema
+- [ ] Support multiple provenance sources per lexical entry
+- [ ] Add forms and grammatical features
+- [ ] Add synsets/concepts and typed sense-level semantic relations
+- [ ] Preserve per-record license and attribution metadata for examples and audio
+- [ ] Add append/upsert imports; never erase previously imported datasets by default
+- [ ] Add deterministic IDs, duplicate detection, and migration tests
+- [ ] Add a review state for raw, normalized, needs-review, approved, and rejected data
+
+## v0.4 — First approved datasets
+- [ ] Add an Open English WordNet 2026 adapter (CC BY 4.0)
+- [ ] Validate WN-LMF/XML parsing and relation mapping
+- [ ] Add a Kaikki/Wiktionary selective JSONL adapter
+- [ ] Keep the Kaikki data pack separate with CC BY-SA/GFDL notices
+- [ ] Add import reports for counts, omissions, duplicates, and malformed records
+
+## v0.5 — Bilingual examples and Arabic enrichment
+- [ ] Add Tatoeba text import with per-sentence author/license attribution
+- [ ] Build sense-aware example linking and human review
+- [ ] Audit the exact FreeDict EN–AR and AR–EN TEI licenses and quality
+- [ ] Resolve Arabic WordNet 4.1 TDM terms before any automated import
+- [ ] Add Arabic normalization and morphology-aware lookup
 
 ## Later
-- [ ] Audio assets with item-level licensing
+- [ ] Licensed pronunciation audio with item-level provenance
+- [ ] Frequency and CEFR labels from approved sources
+- [ ] Phrasal verbs, idioms, collocations, and domain-specific vocabulary
+- [ ] Search ranking, spelling suggestions, and contextual disambiguation
 - [ ] User vocabulary books and spaced repetition
 - [ ] Additional language pairs
 - [ ] Mobile packaging and releases
 
-All third-party data must be license-reviewed before import or redistribution.
+All third-party data must be license-reviewed before import or redistribution. See DATA-SOURCES.md and DATA-RESEARCH-AR.md.

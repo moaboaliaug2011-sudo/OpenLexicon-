@@ -305,7 +305,7 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
                     if not parsed or not parsed["senses"]:
                         stats["entries_skipped"] += 1
                     else:
-                        record_id = "freedict-eng-ara-entry-" + str(stats["entries_seen"]).zfill(8)
+                        record_id = "freedict-entry-" + str(stats["entries_seen"]).zfill(8)
                         entry_id, created = create_entry(
                             connection, source_id, record_id, parsed["lemma"], headword_language_code)
                         if created:
@@ -389,6 +389,8 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
         stats["importer_version"] = IMPORTER_VERSION
         stats["headword_language_code"] = headword_language_code
         stats["translation_language_code"] = translation_language_code
+        stats["headword_language_code"] = headword_language_code
+        stats["translation_language_code"] = translation_language_code
         if report_path:
             with open(report_path, "w", encoding="utf-8") as report:
                 json.dump(stats, report, ensure_ascii=False, indent=2, sort_keys=True)
@@ -419,6 +421,8 @@ def main(argv=None):
             print("  {0}: {1}".format(key, result[key]))
     print("  edition: {0}".format(result["header"].get("edition", "unknown")))
     print("  source headword count: {0}".format(result["header"].get("expected_entries", "unknown")))
+    print("  headword language: {0}".format(result.get("headword_language_code", "unknown")))
+    print("  translation language: {0}".format(result.get("translation_language_code", "unknown")))
     print("  headword language: {0}".format(result.get("headword_language_code", "unknown")))
     print("  translation language: {0}".format(result.get("translation_language_code", "unknown")))
     return 0

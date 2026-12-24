@@ -93,19 +93,25 @@ Legal review and linguistic quality review are separate. An open license does no
 ### FreeDict English-Arabic TEI
 
 - `tools/import_freedict_eng_ara.py` streams the pinned `eng-ara.tei` file with ElementTree iterparse; it does not load the complete XML tree into memory.
-- `data/manifests/freedict-eng-ara-0.6.3.json` pins edition 0.6.3, upstream commit and blob hash, and the expected 87,424 headwords / 89,028 senses.
+- `data/manifests/freedict-eng-ara-0.6.3.json` pins English→Arabic (87,424 headwords / 89,028 senses); `data/manifests/freedict-ara-eng-0.6.3.json` separately pins Arabic→English (52,996 headwords / 85,113 senses). Both record edition, commit, blob hash, language direction, and declared source counts.
 - `data/licenses/FREEDICT-ENG-ARA-COPYING`, `data/licenses/FREEDICT-ENG-ARA-AUTHORS`, and `data/licenses/FREEDICT-ENG-ARA-NOTICE.md` preserve the upstream GPL terms and contributor attribution.
 - The inspected TEI body contains translations but no English definitions or POS labels. The importer leaves definitions blank, marks POS as `other`, and attaches each Arabic translation to its exact TEI sense.
 - Repeated source entries with the same spelling remain separate, using the source record position as a stable identifier for this pinned snapshot.
 - The importer validates the TEI title, edition, GPL wording, source blob hash, and declared entry/sense counts for a full import. `--max-entries` creates a partial batch that can be rerun.
-- Synthetic tests cover sense boundaries, homographs, search/API integration, idempotency, partial imports, and manifest mismatch. The full upstream file has not yet been imported.
-- The source is pending legal packaging review. Keep it as a separate GPL-2.0-or-later data pack; do not merge it into a differently licensed pack.
+- Synthetic tests cover sense boundaries, homographs, search/API integration, idempotency, partial imports, and manifest mismatch. Neither full upstream file has yet been imported.
+- Both sources are pending content and legal packaging review. Keep each direction as its own GPL-2.0-or-later data pack; do not merge them into a differently licensed pack.
 
 Import a limited FreeDict trial:
 
     python tools/import_freedict_eng_ara.py --input "C:\Dictionaries\\eng-ara.tei" --max-entries 1000 --report "freedict-trial-report.json"
 
 Remove `--max-entries 1000` for a complete import after obtaining the pinned TEI source file.
+
+The same generic importer handles the reverse Arabic→English dictionary using its own manifest:
+
+    python tools/import_freedict_tei.py --input "C:\Dictionaries\ara-eng.tei" --manifest "data/manifests/freedict-ara-eng-0.6.3.json" --max-entries 1000
+
+Remove `--max-entries 1000` to complete that direction after obtaining its pinned source file.
 
 ### Import batch behavior
 The WordNet adapter creates an import_batches record with status completed or completed_partial. It retains source IDs and item-level provenance. Unresolved relation targets are kept as upstream IDs and are resolved when the target arrives in a later import.

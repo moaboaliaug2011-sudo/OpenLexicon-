@@ -40,7 +40,7 @@ class MigrationV03Tests(unittest.TestCase):
         result = migrate_database(self.database, self.migration)
         self.assertTrue(result["changed"])
         db = sqlite3.connect(self.database)
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 5)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM entries").fetchone()[0], 1)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM senses").fetchone()[0], 1)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM translations").fetchone()[0], 1)
@@ -56,6 +56,10 @@ class MigrationV03Tests(unittest.TestCase):
             "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='sense_relations'").fetchone()[0], 1)
         self.assertEqual(db.execute(
             "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='syntactic_behaviours'").fetchone()[0], 1)
+        indexes = set(row[0] for row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='index'").fetchall())
+        self.assertIn("idx_examples_sense", indexes)
+        self.assertIn("idx_sense_synsets_synset", indexes)
         db.close()
 
     def test_migration_is_idempotent(self):
@@ -65,7 +69,7 @@ class MigrationV03Tests(unittest.TestCase):
         self.assertFalse(second["changed"])
         db = sqlite3.connect(self.database)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM forms").fetchone()[0], 1)
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 5)
         db.close()
 
     def test_multiple_parts_of_speech_can_share_a_headword(self):

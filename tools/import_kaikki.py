@@ -247,7 +247,7 @@ def insert_translation(connection, source_id, entry_id, sense_id,
         record_id = translation_id
     else:
         translation_id = "trans-" + stable_id(
-            source_id, sense_id, language_code, text)
+            source_id, sense_id, language_code, text, note or "")
         cursor = connection.execute(
             "INSERT OR IGNORE INTO translations "
             "(translation_id,sense_id,language_code,text,nuance_note,source_id) "
@@ -361,7 +361,7 @@ def insert_sense_relation(connection, source_id, sense_id, relation_type,
     if not target_word:
         return False
     relation_id = "rel-" + stable_id(
-        source_id, sense_id, relation_type, target_word)
+        source_id, sense_id, relation_type, target_word, note or "")
     cursor = connection.execute(
         "INSERT OR IGNORE INTO relations "
         "(relation_id,sense_id,relation_type,target_lemma,target_language,nuance_note,source_id) "
@@ -389,7 +389,7 @@ def insert_entry_relation(connection, source_id, entry_id, relation_type,
     if not target_word:
         return False
     relation_id = "entry-rel-" + stable_id(
-        source_id, entry_id, relation_type, target_word)
+        source_id, entry_id, relation_type, target_word, note or "")
     cursor = connection.execute(
         "INSERT OR IGNORE INTO entry_relations "
         "(entry_relation_id,entry_id,relation_type,target_lemma,target_language,"

@@ -1,0 +1,54 @@
+{
+  "format_version": 1,
+  "dataset": {
+    "dataset_id": "openlexicon-validation-fixture",
+    "name": "OpenLexicon canonical validation fixture",
+    "version": "1.0.0"
+  },
+  "sources": [
+    {
+      "source_id": "fixture-source",
+      "name": "Synthetic test source",
+      "license_id": "CC0-1.0",
+      "license_status": "approved",
+      "attribution_text": "Synthetic data created only for automated tests."
+    }
+  ],
+  "entries": [
+    {
+      "entry_id": "en-example-n-1",
+      "language_code": "en",
+      "lemma": "example",
+      "normalized_lemma": "example",
+      "homograph_number": 1,
+      "part_of_speech": "noun",
+      "source_id": "fixture-source",
+      "senses": [
+        {
+          "sense_id": "en-example-n-1-s1",
+          "sense_number": 1,
+          "part_of_speech": "noun",
+          "definition": "A thing characteristic of its kind or illustrating a general rule.",
+          "definition_language": "en",
+          "source_id": "fixture-source",
+          "translations": [
+            {
+              "language_code": "ar",
+              "text": "مثال",
+              "source_id": "fixture-source"
+            }
+          ],
+          "examples": [
+            {
+              "sentence": "This is a useful example.",
+              "sentence_language": "en",
+              "translated_sentence": "هذا مثال مفيد.",
+              "translated_language": "ar",
+              "source_id": "fixture-source"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

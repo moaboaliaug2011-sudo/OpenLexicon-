@@ -77,6 +77,10 @@ class TatoebaImporterTests(unittest.TestCase):
         self.assertEqual(example["english_author"], "english_user")
         self.assertEqual(example["arabic_author"], "arabic_user")
         self.assertEqual(example["review_status"], "needs_review")
+        self.assertEqual(
+            example["english_url"], "https://tatoeba.org/en/sentences/show/1")
+        self.assertEqual(
+            example["arabic_url"], "https://tatoeba.org/en/sentences/show/2")
 
         db = sqlite3.connect(self.database)
         attribution = db.execute(

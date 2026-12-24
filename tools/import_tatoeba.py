@@ -216,6 +216,7 @@ def import_tatoeba(sentences_path, links_path, database_path=DEFAULT_DATABASE,
         microsecond=0).isoformat()
     sentences_seen = 0
     staged_sentences = 0
+    invalid_sentence_rows = 0
     links_seen = 0
     pairs_inserted = 0
     links_skipped = 0
@@ -265,6 +266,10 @@ def import_tatoeba(sentences_path, links_path, database_path=DEFAULT_DATABASE,
         # Phase 1: stage English and Arabic sentences. Completed sentence staging
         # is retained while the links file is processed or resumed.
         sentence_state = sentence_checkpoint.get("state", {}) if sentence_checkpoint else {}
+        if sentence_checkpoint:
+            sentences_seen = int(sentence_state.get("sentences_seen", 0))
+            staged_sentences = int(sentence_checkpoint["records_committed"])
+            invalid_sentence_rows = int(sentence_state.get("invalid_sentence_rows", 0))
         sentence_phase_complete = bool(
             sentence_checkpoint and sentence_state.get("complete"))
         resume_after_sentence_line = (
@@ -295,7 +300,7 @@ def import_tatoeba(sentences_path, links_path, database_path=DEFAULT_DATABASE,
                         username = username.strip()
                         if language in (language_en, language_ar):
                             if not sentence_id or not sentence_id.isdigit() or not text or not username:
-                                links_skipped += 1
+                                invalid_sentence_rows += 1
                             else:
                                 connection.execute(
                                     "INSERT OR REPLACE INTO tatoeba_import_staging_sentences "
@@ -314,7 +319,7 @@ def import_tatoeba(sentences_path, links_path, database_path=DEFAULT_DATABASE,
                                 "complete": False,
                                 "sentences_seen": sentences_seen,
                                 "staged_sentences": staged_sentences,
-                                "invalid_or_empty_sentences": links_skipped
+                                "invalid_sentence_rows": invalid_sentence_rows
                             })
                         connection.commit()
 
@@ -330,7 +335,7 @@ def import_tatoeba(sentences_path, links_path, database_path=DEFAULT_DATABASE,
                     "complete": True,
                     "sentences_seen": sentences_seen,
                     "staged_sentences": staged_sentences,
-                    "invalid_or_empty_sentences": links_skipped
+                    "invalid_sentence_rows": invalid_sentence_rows
                 })
             connection.commit()
         else:
@@ -474,15 +479,21 @@ def import_tatoeba(sentences_path, links_path, database_path=DEFAULT_DATABASE,
         status = "completed_partial" if partial or not link_phase_complete else "completed"
         completed_at = datetime.datetime.now(datetime.timezone.utc).replace(
             microsecond=0).isoformat()
+        issue_samples = []
+        if invalid_sentence_rows:
+            issue_samples.append({
+                "severity": "warning",
+                "issue_code": "tatoeba_sentence_rows_invalid",
+                "message": "{0} detailed-sentence row(s) had missing or invalid required fields.".format(
+                    invalid_sentence_rows)
+            })
         if links_skipped:
-            issue_samples = [{
+            issue_samples.append({
                 "severity": "warning",
                 "issue_code": "tatoeba_links_skipped",
-                "message": "{0} link/sentence row(s) could not be matched to valid English-Arabic sentences.".format(
+                "message": "{0} link row(s) could not be matched to valid English-Arabic sentences.".format(
                     links_skipped)
-            }]
-        else:
-            issue_samples = []
+            })
         if duplicates:
             issue_samples.append({
                 "severity": "info",
@@ -513,6 +524,7 @@ def import_tatoeba(sentences_path, links_path, database_path=DEFAULT_DATABASE,
             },
             metrics={
                 "sentences_staged": staged_sentences,
+                "invalid_sentence_rows": invalid_sentence_rows,
                 "links_seen": links_seen,
                 "pairs_inserted": pairs_inserted,
                 "links_skipped": links_skipped,
@@ -621,13 +633,17 @@ def main(argv=None):
     parser.add_argument("--manifest", default=DEFAULT_MANIFEST)
     parser.add_argument("--max-pairs", type=int, default=None,
                         help="Import a small trial; rerun without this limit to complete.")
+    parser.add_argument("--commit-every", type=int, default=2000,
+                        help="Commit a durable checkpoint every N source rows.")
+    parser.add_argument("--restart", action="store_true",
+                        help="Discard saved checkpoints and sentence staging, then start over.")
     parser.add_argument("--report", default=None,
                         help="Optional path for a normalized JSON import report.")
     args = parser.parse_args(argv)
     try:
         result = import_tatoeba(
             args.sentences, args.links, args.database, args.manifest,
-            args.max_pairs, args.report)
+            args.max_pairs, args.report, args.commit_every, args.restart)
     except (IOError, OSError, ValueError, sqlite3.Error, RuntimeError) as exc:
         print("Tatoeba import failed: {0}".format(exc), file=sys.stderr)
         return 1

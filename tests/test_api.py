@@ -7,7 +7,8 @@ import unittest
 
 from tools.import_to_sqlite import import_dataset
 from tools.migrate_v03 import migrate_database
-from server import database_stats, get_entry_by_id, search_database
+from server import database_stats, get_entry_by_id, import_report_history, search_database
+from tools.import_reporting import build_import_report, persist_import_report
 
 
 class SearchApiTests(unittest.TestCase):
@@ -91,6 +92,42 @@ class SearchApiTests(unittest.TestCase):
         self.assertEqual(entry["word"], "run")
         self.assertEqual(len(entry["senses"]), 2)
         self.assertIsNone(get_entry_by_id(self.output_path, "missing-entry"))
+
+    def test_import_report_history_returns_persisted_reports_and_issue_samples(self):
+        connection = sqlite3.connect(self.output_path)
+        connection.execute(
+            "INSERT INTO import_batches "
+            "(batch_id,source_id,dataset_version,importer_name,importer_version,"
+            "started_at,completed_at,status,records_seen,records_inserted,records_skipped) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            ("api-report-batch", "test-source", "1.0", "test-importer", "1.0",
+             "2026-12-24T10:00:00+00:00", "2026-12-24T10:00:02+00:00",
+             "completed", 10, 8, 2))
+        report = build_import_report(
+            "test-importer", "1.0", "test-source", "1.0",
+            "api-report-batch", "completed", "2026-12-24T10:00:00+00:00",
+            "2026-12-24T10:00:02+00:00",
+            counts={"records_seen": 10, "records_processed": 8,
+                    "records_inserted": 8, "records_skipped": 2},
+            issues=[{
+                "severity": "warning",
+                "issue_code": "test_warning",
+                "source_record_id": "source-record-7",
+                "message": "Test issue sample."
+            }])
+        persist_import_report(connection, report)
+        connection.commit()
+        connection.close()
+
+        history = import_report_history(self.output_path, limit=10)
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["report"]["counts"]["records_inserted"], 8)
+        self.assertEqual(history[0]["report"]["issues"][0]["issue_code"], "test_warning")
+        self.assertEqual(history[0]["report"]["issues"][0]["source_record_id"], "source-record-7")
+
+    def test_import_report_history_rejects_out_of_range_limit(self):
+        with self.assertRaises(ValueError):
+            import_report_history(self.output_path, limit=101)
 
     def tearDown(self):
         shutil.rmtree(self.temp)

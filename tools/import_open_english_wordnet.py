@@ -809,9 +809,9 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                 "records_inserted": entry_created + form_inserted + pronunciation_inserted +
                                     synset_created + sense_inserted + example_inserted + relation_inserted,
                 "records_skipped": skipped,
-                "records_invalid": skipped,
+                "records_invalid": None,
                 "records_duplicate": None,
-                "records_unresolved": unresolved_relations
+                "records_unresolved": None
             },
             metrics={
                 "lexical_entries_seen": entry_seen,
@@ -822,8 +822,8 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                 "senses_added": sense_inserted,
                 "examples_added": example_inserted,
                 "relations_added": relation_inserted,
-                "unresolved_semantic_relations": int(unresolved_semantic),
-                "unresolved_sense_relations": int(unresolved_sense),
+                "unresolved_semantic_relations_in_source": int(unresolved_semantic),
+                "unresolved_sense_relations_in_source": int(unresolved_sense),
                 "skipped_by_reason": skipped_by_reason,
                 "maximum_entries": max_entries
             },
@@ -874,7 +874,7 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                     "records_inserted": entry_created + form_inserted + pronunciation_inserted +
                                         synset_created + sense_inserted + example_inserted + relation_inserted,
                     "records_skipped": skipped,
-                    "records_invalid": skipped,
+                    "records_invalid": None,
                     "records_duplicate": None,
                     "records_unresolved": None
                 },

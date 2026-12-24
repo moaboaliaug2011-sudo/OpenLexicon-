@@ -1,0 +1,130 @@
+import json
+import os
+import shutil
+import sqlite3
+import tempfile
+import unittest
+
+from tools.import_to_sqlite import import_dataset
+from tools.import_tatoeba import import_tatoeba
+from server import get_entry_by_id, search_database
+
+
+class TatoebaImporterTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.mkdtemp(prefix="openlex-tatoeba-test-")
+        root = os.path.dirname(os.path.dirname(__file__))
+        self.database = os.path.join(self.temp, "openlexicon.sqlite")
+        self.entries_path = os.path.join(self.temp, "entries.json")
+        self.base_manifest_path = os.path.join(self.temp, "base-manifest.json")
+        self.sentences_path = os.path.join(self.temp, "sentences_detailed.csv")
+        self.links_path = os.path.join(self.temp, "links.csv")
+        self.tatoeba_manifest = os.path.join(
+            root, "data", "manifests", "tatoeba-en-ar-2026-12-19.json")
+        schema_path = os.path.join(root, "schema", "schema.sql")
+
+        entries = [{
+            "word": "run", "part_of_speech": "verb",
+            "senses": [{
+                "definition": "To move quickly on foot.",
+                "arabic": ["يجري"],
+                "examples": [{"en": "I run.", "ar": "أنا أجري."}]
+            }]
+        }]
+        base_manifest = {
+            "source_id": "legacy-demo", "name": "Legacy demo",
+            "license_id": "PENDING_REVIEW", "license_status": "pending_review"
+        }
+        with open(self.entries_path, "w", encoding="utf-8") as handle:
+            json.dump(entries, handle, ensure_ascii=False)
+        with open(self.base_manifest_path, "w", encoding="utf-8") as handle:
+            json.dump(base_manifest, handle, ensure_ascii=False)
+        import_dataset(
+            self.entries_path, self.base_manifest_path, schema_path, self.database)
+
+        sentences = [
+            ("1", "eng", "I run every day.", "english_user", "2022-01-01", "2024-01-01"),
+            ("2", "ara", "أنا أجري كل يوم.", "arabic_user", "2022-01-02", "2024-01-02"),
+            ("3", "eng", "They read books.", "english_user_2", "2022-02-01", "2024-02-01"),
+            ("4", "ara", "هم يقرأون الكتب.", "arabic_user_2", "2022-02-02", "2024-02-02"),
+            ("5", "fra", "Bonjour.", "french_user", "2022-03-01", "2024-03-01"),
+            ("6", "ara", "مرحبًا.", "arabic_user_3", "2022-03-02", "2024-03-02")
+        ]
+        with open(self.sentences_path, "w", encoding="utf-8", newline="") as handle:
+            for row in sentences:
+                handle.write("\t".join(row) + "\n")
+        with open(self.links_path, "w", encoding="utf-8", newline="") as handle:
+            handle.write("1\t2\n")
+            handle.write("2\t1\n")
+            handle.write("3\t4\n")
+            handle.write("4\t3\n")
+            handle.write("1\t5\n")
+            handle.write("5\t6\n")
+
+    def test_imports_linked_pairs_with_item_attribution_and_api_lookup(self):
+        result = import_tatoeba(
+            self.sentences_path, self.links_path, self.database, self.tatoeba_manifest)
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["pairs_inserted"], 2)
+
+        search = search_database(self.database, "run", "exact")
+        self.assertEqual(search["total"], 1)
+        entry = search["results"][0]
+        self.assertEqual(len(entry["bilingual_examples"]), 1)
+        example = entry["bilingual_examples"][0]
+        self.assertEqual(example["english_text"], "I run every day.")
+        self.assertEqual(example["arabic_text"], "أنا أجري كل يوم.")
+        self.assertEqual(example["english_author"], "english_user")
+        self.assertEqual(example["arabic_author"], "arabic_user")
+        self.assertEqual(example["review_status"], "needs_review")
+
+        db = sqlite3.connect(self.database)
+        attribution = db.execute(
+            "SELECT attribution_text FROM record_provenance "
+            "WHERE record_type='bilingual_example'").fetchone()[0]
+        self.assertIn("english_user", attribution)
+        self.assertIn("arabic_user", attribution)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM bilingual_example_terms "
+            "WHERE language_code='en' AND term='run'").fetchone()[0], 1)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM bilingual_example_terms "
+            "WHERE language_code='ar' AND term='أجري'").fetchone()[0], 1)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM bilingual_examples").fetchone()[0], 2)
+        db.close()
+
+        direct = get_entry_by_id(self.database, entry["entry_id"])
+        self.assertEqual(direct["bilingual_examples"][0]["english_sentence_id"], "1")
+
+    def test_partial_import_can_resume_and_reimport_is_idempotent(self):
+        partial = import_tatoeba(
+            self.sentences_path, self.links_path, self.database,
+            self.tatoeba_manifest, max_pairs=1)
+        self.assertEqual(partial["status"], "completed_partial")
+        self.assertEqual(partial["pairs_inserted"], 1)
+
+        complete = import_tatoeba(
+            self.sentences_path, self.links_path, self.database, self.tatoeba_manifest)
+        self.assertEqual(complete["status"], "completed")
+        self.assertEqual(complete["pairs_inserted"], 1)
+
+        repeated = import_tatoeba(
+            self.sentences_path, self.links_path, self.database, self.tatoeba_manifest)
+        self.assertEqual(repeated["pairs_inserted"], 0)
+
+        db = sqlite3.connect(self.database)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM bilingual_examples").fetchone()[0], 2)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM import_batches "
+            "WHERE source_id='tatoeba-en-ar-2026-12-19'").fetchone()[0], 3)
+        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+        db.close()
+
+    def tearDown(self):
+        shutil.rmtree(self.temp)
+
+
+if __name__ == "__main__":
+    unittest.main()

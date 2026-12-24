@@ -1,4 +1,4 @@
-# Data engine v0.5
+# Data engine v0.6
 
 ## Data model goals
 
@@ -11,7 +11,8 @@ A headword may have multiple parts of speech and senses. Translations, examples,
 - schema/migrations/004_wordnet_details.sql upgrades schema version 3 to version 4.
 - schema/migrations/005_query_indexes.sql upgrades schema version 4 to version 5.
 - schema/migrations/006_bilingual_examples.sql upgrades schema version 5 to version 6.
-- tools/migrate_v03.py applies all outstanding migrations through version 6 without deleting lexical content.
+- schema/migrations/007_entry_level_lexical_data.sql upgrades schema version 6 to version 7.
+- tools/migrate_v03.py applies all outstanding migrations through version 7 without deleting lexical content.
 - PRAGMA user_version and schema_migrations track applied versions.
 - Migrations are idempotent; rerunning them on a current database makes no changes.
 
@@ -33,6 +34,9 @@ A headword may have multiple parts of speech and senses. Translations, examples,
 | schema_migrations | Records applied schema migrations. |
 | bilingual_examples | Stores linked English-Arabic sentence pairs separately from sense-specific examples, with per-sentence IDs, URLs, contributors, and review state. |
 | bilingual_example_terms | Stores normalized searchable terms for matching bilingual sentence pairs to headwords and inflected forms. |
+| entry_translations | Stores translations attached to a headword but not assigned to a specific sense. |
+| entry_relations | Stores word-level relations that the upstream source does not assign to one sense. |
+| entry_etymologies | Stores etymology text at entry level, retaining upstream numbering and order. |
 
 The entries identity includes language, normalized lemma, homograph number, and part of speech. A noun and verb with the same spelling can therefore exist as separate lexical entries.
 
@@ -54,7 +58,7 @@ Legal review and linguistic quality review are separate. An open license does no
 ### Demo JSON
 - data/entries.json contains the small prototype dataset.
 - data/source-manifest.json records the prototype source and its pending license state.
-- tools/import_to_sqlite.py rebuilds the demo database and applies schema v6, including lookup indexes for large local datasets.
+- tools/import_to_sqlite.py rebuilds the demo database and applies schema v7, including lookup indexes and entry-level lexical tables.
 - This importer is intentionally destructive to its output database. Do not run it over a database containing imported datasets or manual edits unless you intend to recreate the database.
 
 ### Open English WordNet 2026
@@ -76,6 +80,15 @@ Legal review and linguistic quality review are separate. An open license does no
 - Pair examples are displayed for exact English headword/form matches, separately from the sense-specific examples table. The source does not identify a dictionary sense, so OpenLexicon does not assign a sense automatically.
 - Audio is excluded because its rights are contributor-specific. Sentence pairs remain `needs_review` for linguistic review even when the dataset license is approved.
 
+### Kaikki / English Wiktionary JSONL
+
+- tools/import_kaikki.py reads plain or gzip-compressed Wiktextract JSONL line by line and selects records with lang_code=en.
+- data/manifests/kaikki-enwiktionary-2026-10-01.json records the dump snapshot metadata; the source remains pending_review.
+- data/licenses/KAIKKI-WIKTIONARY-NOTICE.md explains the CC BY-SA/GFDL framework, attribution limits in the extracted dump, and the hold on public redistribution.
+- Sense-specific glosses and translations remain attached to the exact source sense. Word-level translations go into entry_translations; word-level linkages go into entry_relations; etymology goes into entry_etymologies.
+- Forms, usage/topic/category labels, English examples, and IPA text are imported. Audio URLs are excluded pending item-level rights review.
+- The importer uses deterministic record fingerprints when a permanent upstream record identifier is unavailable, retains source URLs, supports limited trials and JSON reports, and is idempotent for a fixed source snapshot.
+- Tests use synthetic records only. The full upstream dump has not been imported into the project and no Kaikki-derived data pack is approved for release.
 ### Import batch behavior
 The WordNet adapter creates an import_batches record with status completed or completed_partial. It retains source IDs and item-level provenance. Unresolved relation targets are kept as upstream IDs and are resolved when the target arrives in a later import.
 
@@ -107,4 +120,8 @@ The generated data/openlexicon.sqlite is a local build artifact and should not b
 
 ## Query performance
 
-Migration 005 adds indexes for examples, translations, relations, collocations, forms, synset membership, relation targets, and import batches. Migration 006 adds searchable bilingual example terms and a separate table for linked sentence pairs. The WordNet importer also creates indexes on its temporary staging tables before processing the XML. These indexes avoid repeated full-table scans while the importer resolves synset references and while the API loads the parts of a dictionary entry.
+Migration 005 adds indexes for examples, translations, relations, collocations, forms, synset membership, relation targets, and import batches. Migration 006 adds searchable bilingual example terms and a separate table for linked sentence pairs. Migration 007 indexes entry-level translations, word-level relations, and etymologies. The WordNet importer also creates indexes on its temporary staging tables before processing the XML. These indexes avoid repeated full-table scans while the importer resolves synset references and while the API loads the parts of a dictionary entry.
+
+## Downloadable dictionary packs
+
+The application and data distribution plan is documented in [DATA-PACKS.md](DATA-PACKS.md). The repository does not yet publish full dictionary packs or provide an in-app installer. Source-specific licenses must be reviewed before pack generation and release.

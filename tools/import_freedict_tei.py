@@ -418,6 +418,7 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
             raise
         finally:
             tei_handle.close()
+        stats["batch_id"] = batch_id
         stats["source_id"] = source_id
         stats["dataset_version"] = manifest["dataset_version"]
         stats["importer_version"] = IMPORTER_VERSION

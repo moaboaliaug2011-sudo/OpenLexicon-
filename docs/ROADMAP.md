@@ -33,14 +33,17 @@
 - [x] Publish the Arabic data research report (DATA-RESEARCH-AR.md)
 
 ## v0.3 — Multi-source data foundation
-- [ ] Add a canonical lexical data model and documented JSON schema
-- [ ] Support multiple provenance sources per lexical entry
-- [ ] Add forms and grammatical features
-- [ ] Add synsets/concepts and typed sense-level semantic relations
-- [ ] Preserve per-record license and attribution metadata for examples and audio
-- [ ] Add append/upsert imports; never erase previously imported datasets by default
-- [ ] Add deterministic IDs, duplicate detection, and migration tests
-- [ ] Add a review state for raw, normalized, needs-review, approved, and rejected data
+- [x] Support multiple provenance sources per lexical entry
+- [x] Add forms and grammatical features
+- [x] Add synsets/concepts and typed semantic relations
+- [x] Preserve per-record license and attribution metadata for examples and audio
+- [x] Add import batch tracking and review states
+- [x] Add a versioned, idempotent migration from v0.2
+- [x] Allow noun and verb homographs with the same spelling
+- [x] Search and display inflected forms
+- [ ] Add append/upsert dataset adapters; never erase previously imported datasets by default
+- [ ] Add deterministic upstream record IDs and duplicate/conflict reports
+- [ ] Add a full canonical JSON schema and validation rules
 
 ## v0.4 — First approved datasets
 - [ ] Add an Open English WordNet 2026 adapter (CC BY 4.0)

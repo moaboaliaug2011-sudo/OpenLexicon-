@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased — SQLite application
+## Unreleased — Platform compatibility
+- Expanded GitHub Actions coverage to Windows and Ubuntu.
+- Added Python 3.13, 3.14, and 3.15 to the tested compatibility matrix while retaining Python 3.8 and 3.11.
+- Improved the Windows launcher to detect the Python launcher, verify Python 3.8+, and show a useful error when the runtime is missing or too old.
+- Updated English and Arabic setup documentation for Windows 10/11, Linux, and legacy Windows 7 use.
+
+## SQLite application
 - Connected the local Python server to the normalized SQLite database.
 - Added read-only JSON API endpoints for health checks, dictionary search, and direct entry lookup.
 - Added exact, prefix, and contains search across English headwords, Arabic translations, and definitions.

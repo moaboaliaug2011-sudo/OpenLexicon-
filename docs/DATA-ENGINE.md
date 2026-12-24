@@ -1,60 +1,84 @@
-# Data engine v0.3
+# Data engine v0.4
 
-## Why a normalized database?
-A headword can have several parts of speech and several senses. Every translation, example, relation, collocation, and label is attached to a specific sense rather than the whole word. This prevents a synonym or translation belonging to one meaning from appearing under an unrelated meaning.
+## Data model goals
+
+A headword may have multiple parts of speech and senses. Translations, examples, relationships, collocations, and labels must attach to a specific sense. Imported source records must retain upstream identifiers and license attribution so that content can be corrected or removed without losing its history.
 
 ## Schema versions
-- schema/schema.sql creates the base SQLite tables.
-- schema/migrations/003_multi_source.sql upgrades v0.2 databases to schema version 3.
-- tools/migrate_v03.py applies migration 003 without deleting the existing lexical content.
-- PRAGMA user_version tracks the applied database schema version.
-- The migration is idempotent: once version 3 is reached, running it again makes no changes.
 
-## v0.3 data model additions
+- schema/schema.sql creates the base SQLite tables.
+- schema/migrations/003_multi_source.sql upgrades the original database to schema version 3.
+- schema/migrations/004_wordnet_details.sql upgrades schema version 3 to version 4.
+- tools/migrate_v03.py applies all outstanding migrations through version 4 without deleting lexical content.
+- PRAGMA user_version and schema_migrations track applied versions.
+- Migrations are idempotent; rerunning them on a current database makes no changes.
+
+## v0.3/v0.4 tables
 
 | Table | Purpose |
 |---|---|
-| entry_sources | Links a single lexical entry to more than one dataset/source. |
+| entry_sources | Links one lexical entry to multiple source datasets. |
 | forms | Stores canonical lemmas and inflected/alternate forms with grammatical features. |
-| synsets | Stores source-specific semantic concepts by stable upstream ID. |
+| synsets | Stores source-specific semantic concepts by stable upstream ID, including ILI identifiers. |
 | sense_synsets | Links an OpenLexicon sense to one or more source concepts. |
-| semantic_relations | Stores typed relations between synsets without flattening them into unscoped synonym strings. |
+| semantic_relations | Stores typed relations between synsets, retaining unresolved upstream target IDs. |
+| sense_relations | Stores typed relations between individual senses, retaining unresolved upstream target IDs. |
+| syntactic_behaviours | Stores upstream verb/subcategorization frames. |
+| entry_syntactic_behaviours | Links syntactic frames to lexical entries. |
+| sense_syntactic_behaviours | Links syntactic frames to specific senses. |
 | record_provenance | Stores item-level source references, license overrides, attribution, modifications, and review state. |
-| import_batches | Records each importer run and its counts/status independently. |
+| import_batches | Records each importer run, counts, and completion state. |
 | schema_migrations | Records applied schema migrations. |
 
-The entries identity now includes language, normalized lemma, homograph number, and part of speech. This allows e.g. noun and verb entries with the same spelling to coexist.
+The entries identity includes language, normalized lemma, homograph number, and part of speech. A noun and verb with the same spelling can therefore exist as separate lexical entries.
 
 ## Provenance and licensing
-The legacy source_id columns remain for backward compatibility. entry_sources allows more than one source to support an entry, while record_provenance stores per-record overrides for dataset attribution and licenses. A null item-level license means the dataset-level source license applies; it must not be interpreted as permission to redistribute.
 
-New imported data should use stable upstream IDs and set review states explicitly:
-- raw: copied into the staging model, not yet normalized.
-- normalized: fields normalized but not editorially reviewed.
-- needs_review: a human or rule-based check is required.
+Legacy source_id columns remain for backward compatibility. entry_sources permits multiple source datasets for one entry, and record_provenance stores source details at item level. When an item-level license override is null, the dataset-level source license applies; null is not permission to redistribute.
+
+Review states used by importers:
+- raw: parsed from upstream but not yet normalized.
+- normalized: normalized but not editorially reviewed.
+- needs_review: a content or rights check is required.
 - approved: rights and content review are complete for the intended distribution.
 - rejected: do not present as approved content.
 
-A dataset being licensed for reuse does not mean every linguistic claim in it is correct. Legal review and content review are separate.
+Legal review and linguistic quality review are separate. An open license does not guarantee that every definition, relation, or example is correct.
 
-## Import contract
-- data/entries.json is the small prototype dataset.
-- data/source-manifest.json records the origin and licensing state of that dataset.
-- tools/import_to_sqlite.py imports the demo JSON, rebuilds the demo DB, and applies schema v3.
-- tools/migrate_v03.py safely upgrades an existing v0.2 database.
-- tools/validate_data.py checks the prototype data before import.
-- tests/test_importer.py, tests/test_migration.py, and tests/test_api.py verify import validation, migration preservation/idempotency, morphology lookup, and sense separation.
+## Importers
 
-Important: the demo JSON importer still rebuilds its target database. It is not the multi-source incremental importer. Do not point it at a database containing hand-edited or externally imported lexical data. The future dataset adapters must use append/upsert batches and must not delete unrelated source records.
+### Demo JSON
+- data/entries.json contains the small prototype dataset.
+- data/source-manifest.json records the prototype source and its pending license state.
+- tools/import_to_sqlite.py rebuilds the demo database and applies schema v4.
+- This importer is intentionally destructive to its output database. Do not run it over a database containing imported datasets or manual edits unless you intend to recreate the database.
+
+### Open English WordNet 2026
+- tools/import_open_english_wordnet.py imports the core 2026 GWN-LMF XML or XML.GZ release.
+- data/manifests/open-english-wordnet-2026.json records its edition and attribution metadata.
+- data/licenses/OPEN-ENGLISH-WORDNET-2026-NOTICE.md records the attribution and upstream license notice.
+- The importer uses two streaming passes and temporary SQLite staging tables rather than loading the XML into memory.
+- It is append-only and idempotent. A limited trial import can be completed later by rerunning without --max-entries.
+- It adds English definitions, synsets, relations, examples, inflected forms, and available IPA text. It does not manufacture Arabic translations.
+- The source data is not bundled in this application repository. Download it separately from the official release page.
+
+### Import batch behavior
+The WordNet adapter creates an import_batches record with status completed or completed_partial. It retains source IDs and item-level provenance. Unresolved relation targets are kept as upstream IDs and are resolved when the target arrives in a later import.
 
 ## Commands
 
-Fresh/rebuilt demo database:
+Build/rebuild the demo database:
     python tools\validate_data.py
     python tools\import_to_sqlite.py
 
 Upgrade an existing database without rebuilding it:
     python tools\migrate_v03.py
+
+Import the WordNet 2026 XML:
+    python tools\import_open_english_wordnet.py --input "C:\Dictionaries\english-wordnet-2026.xml.gz"
+
+Run a limited WordNet trial:
+    python tools\import_open_english_wordnet.py --input "C:\Dictionaries\english-wordnet-2026.xml.gz" --max-entries 500
 
 Tests:
     python -m unittest discover -s tests -v

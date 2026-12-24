@@ -330,6 +330,18 @@ def _create_temp_tables(connection):
         "CREATE TEMP TABLE wn_pending_synset_examples ("
         "synset_external_id TEXT NOT NULL, ordinal INTEGER NOT NULL, "
         "sentence TEXT NOT NULL, language TEXT)")
+    connection.execute(
+        "CREATE INDEX temp.idx_wn_pending_synset "
+        "ON wn_pending_senses(synset_external_id)")
+    connection.execute(
+        "CREATE INDEX temp.idx_wn_pending_entry_order "
+        "ON wn_pending_senses(entry_id, ordinal)")
+    connection.execute(
+        "CREATE INDEX temp.idx_wn_pending_examples_owner "
+        "ON wn_pending_examples(owner_type, owner_external_id, ordinal)")
+    connection.execute(
+        "CREATE INDEX temp.idx_wn_pending_synset_examples "
+        "ON wn_pending_synset_examples(synset_external_id, ordinal)")
 
 
 def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,

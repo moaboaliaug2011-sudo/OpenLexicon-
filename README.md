@@ -61,7 +61,7 @@ GitHub Actions checks the data pipeline and unit tests on Ubuntu and Windows acr
 The repository includes a streaming importer for the official GWN-LMF XML release. Download the core 2026 edition from https://en-word.net/static/english-wordnet-2026.xml.gz, then run:
 
 ```bat
-python tools\\import_open_english_wordnet.py --input "C:\\Dictionaries\\english-wordnet-2026.xml.gz"
+python tools\\import_open_english_wordnet.py --input "C:\Dictionaries\\english-wordnet-2026.xml.gz"
 ```
 
 For a small trial, add --max-entries 500. Run the command again without the limit to complete the import. This adapter is append-only and idempotent: it does not delete unrelated sources or duplicate the same upstream records. It imports English definitions, synsets, typed relations, examples, inflected forms, and available IPA metadata. WordNet does not supply Arabic translations for every sense; bilingual enrichment is a later stage.
@@ -89,7 +89,7 @@ This adapter is reviewed only for Tatoeba text exports under CC BY 2.0 FR and re
 A streaming Python 3.8+ importer is available for plain or gzip-compressed Wiktextract JSONL:
 
 ```bat
-python tools\\import_kaikki.py --input "C:\\Dictionaries\\raw-wiktextract-data.jsonl.gz" --max-records 1000 --report "kaikki-trial-report.json"
+python tools\\import_kaikki.py --input "C:\Dictionaries\\raw-wiktextract-data.jsonl.gz" --max-records 1000 --report "kaikki-trial-report.json"
 ```
 
 Remove `--max-records 1000` for a full pass. The importer filters for English records and keeps sense-level translations separate from word-level translations. Unassigned relations and etymologies are also preserved at entry level. It imports IPA but excludes audio URLs pending item-level rights review. This is an adapter plus synthetic-fixture tests; the full upstream dump has not been imported into the repository.
@@ -103,7 +103,7 @@ The repository includes a streaming TEI importer for the pinned FreeDict English
 Download the [pinned TEI source](https://raw.githubusercontent.com/freedict/fd-dictionaries/e49c9b59a4961eec5c7dc335230f73cce5e20100/eng-ara/eng-ara.tei) and run a limited trial:
 
 ```bat
-python tools\\import_freedict_eng_ara.py --input "C:\\Dictionaries\\eng-ara.tei" --max-entries 1000 --report "freedict-trial-report.json"
+python tools\import_freedict_eng_ara.py --input "C:\Dictionaries\\eng-ara.tei" --max-entries 1000 --report "freedict-trial-report.json"
 ```
 
 Remove `--max-entries 1000` for a full import. The importer checks the pinned Git blob SHA, TEI title/edition/license, and full-file record counts. It preserves each sense and its translation without inventing a definition or part of speech.

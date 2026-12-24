@@ -49,7 +49,7 @@ def git_blob_sha(path):
     """Calculate the Git SHA-1 blob object ID without reading the whole file at once."""
     size = os.path.getsize(path)
     digest = hashlib.sha1()
-    digest.update(("blob {0}".format(size)).encode("ascii") + b"\\0")
+    digest.update(("blob {0}".format(size)).encode("ascii") + b"\0")
     with open(path, "rb") as handle:
         while True:
             chunk = handle.read(1024 * 1024)

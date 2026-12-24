@@ -110,6 +110,14 @@ Remove `--max-entries 1000` for a full import. The importer checks the pinned Gi
 
 The source declares GPL-2.0-or-later. The full upstream `COPYING` and `AUTHORS` files are preserved. Keep this as a separate GPL data pack pending review of its relationship to the MIT application. This pinned edition is old (the TEI revision shown is from 2017), and the full data file has not yet been imported. See `data/licenses/FREEDICT-ENG-ARA-NOTICE.md`.
 
+The same generic importer supports Arabic→English using its separately pinned TEI file and manifest:
+
+```bat
+python tools\import_freedict_tei.py --input "C:\Dictionaries\ara-eng.tei" --manifest "data\manifests\freedict-ara-eng-0.6.3.json" --max-entries 1000
+```
+
+Remove `--max-entries 1000` to complete that direction. The Arabic-English source is also edition 0.6.3 from 2017 and remains under content and legal review; see `data/licenses/FREEDICT-ARA-ENG-NOTICE.md`.
+
 ## Current application features
 
 - Search English headwords, Arabic translations, and definitions.

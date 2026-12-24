@@ -98,14 +98,8 @@ def parse_entry(element):
         if not labels:
             continue
         upstream_number = clean_text(sense_element.attrib.get("n"))
-        try:
-            sense_number = int(upstream_number) if upstream_number else ordinal
-        except ValueError:
-            sense_number = ordinal
-        if sense_number < 1:
-            sense_number = ordinal
         senses.append({
-            "number": sense_number,
+            "number": ordinal,
             "ordinal": ordinal,
             "upstream_number": upstream_number or None,
             "translations": labels
@@ -177,32 +171,36 @@ def create_entry(connection, source_id, record_id, lemma):
 def add_sense(connection, source_id, entry_id, record_id, sense):
     ordinal = sense["ordinal"]
     sense_id = "freedict-sense-" + stable_id(source_id, record_id, ordinal)
+    sense_note = DEFINITION_NOTE
+    if sense.get("upstream_number"):
+        sense_note += " Original TEI sense label: " + sense["upstream_number"] + "."
     cursor = connection.execute(
         "INSERT OR IGNORE INTO senses "
         "(sense_id,entry_id,sense_number,part_of_speech,definition,definition_language,nuance_note,source_id) "
         "VALUES (?,?,?,?,?,?,?,?)",
-        (sense_id, entry_id, sense["number"], "other", "", "en", DEFINITION_NOTE, source_id))
+        (sense_id, entry_id, sense["number"], "other", "", "en", sense_note, source_id))
     record_provenance(
         connection, "sense", sense_id, source_id,
         record_id + "#sense-" + str(ordinal),
         "https://github.com/freedict/fd-dictionaries/blob/e49c9b59a4961eec5c7dc335230f73cce5e20100/eng-ara/eng-ara.tei",
         "Imported a translation-only TEI sense; no English definition or POS was invented.")
+    translations_inserted = 0
     for translation_ordinal, translated in enumerate(sense["translations"], 1):
         translation_id = "freedict-trans-" + stable_id(source_id, sense_id, translation_ordinal, translated)
-        connection.execute(
+        translation_cursor = connection.execute(
             "INSERT OR IGNORE INTO translations "
             "(translation_id,sense_id,language_code,text,nuance_note,source_id) "
             "VALUES (?,?,?,?,?,?)",
             (translation_id, sense_id, "ar", translated,
              "Direct Arabic equivalent from the FreeDict English-Arabic TEI source.", source_id))
-        record_provenance(
-            connection, "translation", translation_id, source_id,
-            record_id + "#sense-" + str(ordinal) + "#translation-" + str(translation_ordinal),
-            "https://github.com/freedict/fd-dictionaries/blob/e49c9b59a4961eec5c7dc335230f73cce5e20100/eng-ara/eng-ara.tei",
-            "Imported Arabic translation from a FreeDict cit type=trans quote element.")
-    if cursor.rowcount:
-        return 1
-    return 0
+        if translation_cursor.rowcount:
+            translations_inserted += 1
+            record_provenance(
+                connection, "translation", translation_id, source_id,
+                record_id + "#sense-" + str(ordinal) + "#translation-" + str(translation_ordinal),
+                "https://github.com/freedict/fd-dictionaries/blob/e49c9b59a4961eec5c7dc335230f73cce5e20100/eng-ara/eng-ara.tei",
+                "Imported Arabic translation from a FreeDict cit type=trans quote element.")
+    return (1 if cursor.rowcount else 0), translations_inserted
 
 
 def migrate_database(database_path):
@@ -264,6 +262,9 @@ def import_freedict(input_path, database_path=DEFAULT_DATABASE,
                     header_seen = True
                     if "edition" in manifest and stats["header"]["edition"] != manifest["edition"]:
                         raise ValueError("FreeDict TEI edition does not match the manifest.")
+                    if manifest.get("expected_entries") is not None and (
+                            stats["header"].get("expected_entries") != int(manifest["expected_entries"])):
+                        raise ValueError("FreeDict TEI headword extent does not match the manifest.")
                     license_text = stats["header"]["license_text"].casefold()
                     if "gnu general public license" not in license_text or "version 2" not in license_text:
                         raise ValueError("The TEI header does not contain the expected GPL v2-or-later statement.")
@@ -307,9 +308,10 @@ def import_freedict(input_path, database_path=DEFAULT_DATABASE,
                              "lemma", "{}", source_id, record_id, "needs_review"))
                         for sense in parsed["senses"]:
                             stats["senses_seen"] += 1
-                            stats["senses_inserted"] += add_sense(
+                            sense_added, translations_added = add_sense(
                                 connection, source_id, entry_id, record_id, sense)
-                            stats["translations_inserted"] += len(sense["translations"])
+                            stats["senses_inserted"] += sense_added
+                            stats["translations_inserted"] += translations_added
                         stats["entries_processed"] += 1
                     if len(stack) >= 2:
                         stack[-2].remove(element)
@@ -327,6 +329,11 @@ def import_freedict(input_path, database_path=DEFAULT_DATABASE,
                     raise ValueError(
                         "TEI entry count mismatch: header declares {0}, parsed {1}.".format(
                             stats["header"]["expected_entries"], stats["entries_seen"]))
+            if (not stop_after_limit and manifest.get("expected_senses") is not None and
+                    stats["senses_seen"] != int(manifest["expected_senses"])):
+                raise ValueError(
+                    "FreeDict sense count mismatch: manifest declares {0}, parsed {1}.".format(
+                        manifest["expected_senses"], stats["senses_seen"]))
             connection.commit()
             completed_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
             status = "completed_partial" if stop_after_limit else "completed"

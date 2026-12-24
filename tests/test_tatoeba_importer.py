@@ -137,6 +137,25 @@ class TatoebaImporterTests(unittest.TestCase):
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
         db.close()
 
+    def test_malformed_input_creates_a_failed_batch_report(self):
+        bad_sentences = os.path.join(self.temp, "bad-sentences.tsv")
+        with open(bad_sentences, "w", encoding="utf-8") as handle:
+            handle.write("this\\trow\\thas\\ttoo\\tfew\\tfields\\textra\\n")
+        with self.assertRaises(ValueError):
+            import_tatoeba(
+                bad_sentences, self.links_path, self.database, self.tatoeba_manifest)
+        db = sqlite3.connect(self.database)
+        failed = db.execute(
+            "SELECT b.status,r.report_json FROM import_batches b "
+            "JOIN import_batch_reports r ON r.batch_id=b.batch_id "
+            "WHERE b.source_id='tatoeba-en-ar-2026-12-19'").fetchone()
+        self.assertIsNotNone(failed)
+        self.assertEqual(failed[0], "failed")
+        report = json.loads(failed[1])
+        self.assertEqual(report["batch"]["status"], "failed")
+        self.assertIn("Invalid detailed-sentence row", report["error"])
+        db.close()
+
     def test_reads_tar_bz2_exports_without_extracting_them(self):
         sentences_archive = os.path.join(self.temp, "sentences_detailed.tar.bz2")
         links_archive = os.path.join(self.temp, "links.tar.bz2")

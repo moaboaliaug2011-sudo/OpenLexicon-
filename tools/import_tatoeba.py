@@ -171,6 +171,9 @@ def import_tatoeba(sentences_path, links_path, database_path=DEFAULT_DATABASE,
 
     with open(manifest_path, "r", encoding="utf-8") as handle:
         manifest = json.load(handle)
+    if manifest.get("license_id") != "CC-BY-2.0-FR":
+        raise ValueError(
+            "This importer is reviewed only for Tatoeba text exports under CC-BY-2.0-FR.")
 
     language_en = manifest.get("language_en", "eng")
     language_ar = manifest.get("language_ar", "ara")
@@ -246,16 +249,28 @@ def import_tatoeba(sentences_path, links_path, database_path=DEFAULT_DATABASE,
                 if not left_id.isdigit() or not right_id.isdigit():
                     links_skipped += 1
                     continue
-                english = connection.execute(
+                left_english = connection.execute(
                     "SELECT sentence_id,sentence,username,date_added,date_modified "
                     "FROM tatoeba_sentences WHERE sentence_id=? AND language_code=?",
                     (left_id, language_en)).fetchone()
-                arabic = connection.execute(
+                left_arabic = connection.execute(
+                    "SELECT sentence_id,sentence,username,date_added,date_modified "
+                    "FROM tatoeba_sentences WHERE sentence_id=? AND language_code=?",
+                    (left_id, language_ar)).fetchone()
+                right_english = connection.execute(
+                    "SELECT sentence_id,sentence,username,date_added,date_modified "
+                    "FROM tatoeba_sentences WHERE sentence_id=? AND language_code=?",
+                    (right_id, language_en)).fetchone()
+                right_arabic = connection.execute(
                     "SELECT sentence_id,sentence,username,date_added,date_modified "
                     "FROM tatoeba_sentences WHERE sentence_id=? AND language_code=?",
                     (right_id, language_ar)).fetchone()
-                if not english or not arabic:
-                    # Links are reciprocal; the opposite row will be checked too.
+
+                if left_english and right_arabic:
+                    english, arabic = left_english, right_arabic
+                elif left_arabic and right_english:
+                    english, arabic = right_english, left_arabic
+                else:
                     links_skipped += 1
                     continue
 

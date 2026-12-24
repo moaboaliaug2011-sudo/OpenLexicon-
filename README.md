@@ -53,7 +53,7 @@ python tools\import_to_sqlite.py
 python -m unittest discover -s tests -v
 ```
 
-The demo importer creates data/openlexicon.sqlite and rebuilds that target when invoked. Back up any database you need before rerunning it. The generated SQLite file is local and must not be committed. Existing databases can be upgraded without rebuilding by running python tools\\migrate_v03.py; the migration preserves existing entries and upgrades the schema through version 8, including indexes, entry-level lexical data, and persistent import reports for offline data packs.
+The demo importer creates data/openlexicon.sqlite and rebuilds that target when invoked. Back up any database you need before rerunning it. The generated SQLite file is local and must not be committed. Existing databases can be upgraded without rebuilding by running python tools\\migrate_v03.py; the migration preserves existing entries and upgrades the schema through version 9, including indexes, entry-level lexical data, persistent import reports, and resumable import checkpoints.
 
 GitHub Actions checks the data pipeline and unit tests on Ubuntu and Windows across Python 3.8, 3.11, 3.13, 3.14, and 3.15.
 
@@ -93,7 +93,7 @@ A streaming Python 3.8+ importer is available for plain or gzip-compressed Wikte
 python tools\\import_kaikki.py --input "C:\Dictionaries\\raw-wiktextract-data.jsonl.gz" --max-records 1000 --report "kaikki-trial-report.json"
 ```
 
-Remove `--max-records 1000` for a full pass. The importer filters for English records and keeps sense-level translations separate from word-level translations. Unassigned relations and etymologies are also preserved at entry level. It imports IPA but excludes audio URLs pending item-level rights review. This is an adapter plus synthetic-fixture tests; the full upstream dump has not been imported into the repository.
+Remove `--max-records 1000` for a full pass. After an interrupted or limited pass, the importer automatically resumes after its last committed JSONL line when the same input file is supplied. Add `--restart` to discard that saved cursor and scan from the beginning. The checkpoint uses the input file name, size, and modification time as its identity; it is not a cryptographic content hash. The importer filters for English records and keeps sense-level translations separate from word-level translations. Unassigned relations and etymologies are also preserved at entry level. It imports IPA but excludes audio URLs pending item-level rights review. This is an adapter plus synthetic-fixture tests; the full upstream dump has not been imported into the repository.
 
 The manifest is deliberately marked `pending_review`. Do not redistribute a Kaikki-derived database until external material, attribution, CC BY-SA/GFDL compliance, and the final database packaging have been reviewed. See `data/licenses/KAIKKI-WIKTIONARY-NOTICE.md`.
 
@@ -107,7 +107,7 @@ Download the [pinned TEI source](https://raw.githubusercontent.com/freedict/fd-d
 python tools\import_freedict_eng_ara.py --input "C:\Dictionaries\\eng-ara.tei" --max-entries 1000 --report "freedict-trial-report.json"
 ```
 
-Remove `--max-entries 1000` for a full import. The importer checks the pinned Git blob SHA, TEI title/edition/license, and full-file record counts. It preserves each sense and its translation without inventing a definition or part of speech.
+Remove `--max-entries 1000` for a full import. After an interrupted or limited pass, the importer automatically resumes from the last committed TEI entry. The checkpoint is tied to the pinned Git blob SHA in the manifest. Add `--restart` to discard the saved cursor and scan from the beginning. The importer checks the pinned Git blob SHA, TEI title/edition/license, and full-file record counts. It preserves each sense and its translation without inventing a definition or part of speech.
 
 The source declares GPL-2.0-or-later. The full upstream `COPYING` and `AUTHORS` files are preserved. Keep this as a separate GPL data pack pending review of its relationship to the MIT application. This pinned edition is old (the TEI revision shown is from 2017), and the full data file has not yet been imported. See `data/licenses/FREEDICT-ENG-ARA-NOTICE.md`.
 

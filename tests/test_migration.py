@@ -60,9 +60,9 @@ class MigrationV03Tests(unittest.TestCase):
             "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='bilingual_examples'").fetchone()[0], 1)
         self.assertEqual(db.execute(
             "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='bilingual_example_terms'").fetchone()[0], 1)
-        self.assertIn("idx_bilingual_example_terms_lookup", indexes)
         indexes = set(row[0] for row in db.execute(
             "SELECT name FROM sqlite_master WHERE type='index'").fetchall())
+        self.assertIn("idx_bilingual_example_terms_lookup", indexes)
         self.assertIn("idx_examples_sense", indexes)
         self.assertIn("idx_sense_synsets_synset", indexes)
         db.close()

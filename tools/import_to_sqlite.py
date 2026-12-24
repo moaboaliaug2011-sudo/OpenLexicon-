@@ -231,7 +231,7 @@ def main(argv=None):
         entry_count, sense_count = import_dataset(args.input, args.manifest, args.schema, args.output)
         from migrate_v03 import migrate_database
         migrate_database(args.output)
-    except (IOError, ValueError, KeyError, sqlite3.Error) as exc:
+    except (IOError, ValueError, KeyError, sqlite3.Error, RuntimeError) as exc:
         print("Import failed: {0}".format(exc), file=sys.stderr)
         return 1
     print("Imported {0} entries and {1} senses into {2}".format(entry_count, sense_count, args.output))

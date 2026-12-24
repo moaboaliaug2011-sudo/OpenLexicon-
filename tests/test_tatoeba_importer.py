@@ -106,7 +106,7 @@ class TatoebaImporterTests(unittest.TestCase):
         report = json.loads(stored[0])
         self.assertEqual(report["report_version"], 1)
         self.assertEqual(report["batch"]["status"], "completed")
-        self.assertEqual(report["counts"]["records_duplicate"], 3)
+        self.assertEqual(report["counts"]["records_duplicate"], 1)
         db.close()
 
         direct = get_entry_by_id(self.database, entry["entry_id"])

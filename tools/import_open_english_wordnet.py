@@ -503,7 +503,7 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
              "Two-pass streaming import of English GWN-LMF XML."))
 
         # Pass 1: lexical entries, canonical forms, variants, pronunciations, and pending senses.
-        entry_ordinal = resume_after_entry
+        entry_ordinal = 0
         entries_this_run = 0
         stop_after_limit = False
         if not lexical_complete:

@@ -20,9 +20,9 @@ CREATE TABLE IF NOT EXISTS entries (
     lemma TEXT NOT NULL,
     normalized_lemma TEXT NOT NULL,
     homograph_number INTEGER NOT NULL DEFAULT 1,
-    part_of_speech TEXT,
+    part_of_speech TEXT NOT NULL DEFAULT 'other',
     source_id TEXT NOT NULL REFERENCES sources(source_id),
-    UNIQUE(language_code, normalized_lemma, homograph_number)
+    UNIQUE(language_code, normalized_lemma, homograph_number, part_of_speech)
 );
 CREATE INDEX IF NOT EXISTS idx_entries_lookup ON entries(language_code, normalized_lemma);
 

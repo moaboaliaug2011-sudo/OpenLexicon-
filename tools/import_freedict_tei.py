@@ -19,8 +19,16 @@ import xml.etree.ElementTree as ET
 
 try:
     from tools.import_reporting import build_import_report, persist_import_report, write_import_report
+    from tools.import_checkpoints import (
+        input_file_signature, load_import_checkpoint,
+        save_import_checkpoint, clear_import_checkpoint
+    )
 except ImportError:
     from import_reporting import build_import_report, persist_import_report, write_import_report
+    from import_checkpoints import (
+        input_file_signature, load_import_checkpoint,
+        save_import_checkpoint, clear_import_checkpoint
+    )
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DATABASE = os.path.join(ROOT, "data", "openlexicon.sqlite")
@@ -233,7 +241,7 @@ def migrate_database(database_path):
 
 def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
                         manifest_path=DEFAULT_MANIFEST, max_entries=None,
-                        report_path=None, commit_every=500):
+                        report_path=None, commit_every=500, restart=False):
     """Import a pinned FreeDict TEI dictionary in either translation direction."""
     if not os.path.isfile(input_path):
         raise IOError("FreeDict TEI input does not exist: " + input_path)
@@ -257,6 +265,11 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
     try:
         connection.execute("PRAGMA foreign_keys = ON")
         source_id = manifest["source_id"]
+        input_signature = input_file_signature(input_path, expected_blob_sha)
+        checkpoint = load_import_checkpoint(
+            connection, IMPORTER_NAME, source_id, manifest["dataset_version"],
+            "tei-entries", input_signature, restart=restart)
+        resume_after_entry = int(checkpoint["cursor_value"]) if checkpoint else 0
         headword_language_code = manifest.get("headword_language_code", "en")
         translation_language_code = manifest.get("translation_language_code", "ar")
         if not headword_language_code or not translation_language_code:
@@ -281,6 +294,7 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
         connection.commit()
         header_seen = False
         stop_after_limit = False
+        entry_ordinal = 0
         tei_handle = open(input_path, "rb")
         try:
             stack = []
@@ -311,12 +325,19 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
                     if len(stack) >= 2:
                         stack[-2].remove(element)
                 elif name == "entry":
+                    entry_ordinal += 1
+                    if entry_ordinal <= resume_after_entry:
+                        if len(stack) >= 2:
+                            stack[-2].remove(element)
+                        element.clear()
+                        stack.pop()
+                        continue
                     stats["entries_seen"] += 1
                     parsed = parse_entry(element)
                     if not parsed or not parsed["senses"]:
                         stats["entries_skipped"] += 1
                     else:
-                        record_id = "freedict-entry-" + str(stats["entries_seen"]).zfill(8)
+                        record_id = "freedict-entry-" + str(entry_ordinal).zfill(8)
                         entry_id, created = create_entry(
                             connection, source_id, record_id, parsed["lemma"], headword_language_code)
                         if created:
@@ -357,24 +378,43 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
                         stop_after_limit = True
                         break
                     if stats["entries_processed"] and stats["entries_processed"] % int(commit_every) == 0:
+                        save_import_checkpoint(
+                            connection, IMPORTER_NAME, source_id,
+                            manifest["dataset_version"], "tei-entries",
+                            input_signature, entry_ordinal, entry_ordinal,
+                            batch_id=batch_id,
+                            state={"entry_ordinal": entry_ordinal})
                         connection.commit()
                 stack.pop()
 
             if not header_seen:
                 raise ValueError("No TEI header was found in the input file.")
             if not stop_after_limit and stats["header"].get("expected_entries") is not None:
-                if stats["entries_seen"] != stats["header"]["expected_entries"]:
+                if entry_ordinal != stats["header"]["expected_entries"]:
                     raise ValueError(
                         "TEI entry count mismatch: header declares {0}, parsed {1}.".format(
-                            stats["header"]["expected_entries"], stats["entries_seen"]))
-            if (not stop_after_limit and manifest.get("expected_senses") is not None and
-                    stats["senses_seen"] != int(manifest["expected_senses"])):
-                raise ValueError(
-                    "FreeDict sense count mismatch: manifest declares {0}, parsed {1}.".format(
-                        manifest["expected_senses"], stats["senses_seen"]))
-            connection.commit()
+                            stats["header"]["expected_entries"], entry_ordinal))
+            if not stop_after_limit and manifest.get("expected_senses") is not None:
+                total_source_senses = connection.execute(
+                    "SELECT COUNT(*) FROM senses WHERE source_id=?", (source_id,)
+                ).fetchone()[0]
+                if total_source_senses != int(manifest["expected_senses"]):
+                    raise ValueError(
+                        "FreeDict sense count mismatch: manifest declares {0}, database contains {1}.".format(
+                            manifest["expected_senses"], total_source_senses))
             completed_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
             status = "completed_partial" if stop_after_limit else "completed"
+            if status == "completed_partial":
+                save_import_checkpoint(
+                    connection, IMPORTER_NAME, source_id,
+                    manifest["dataset_version"], "tei-entries",
+                    input_signature, entry_ordinal, entry_ordinal,
+                    batch_id=batch_id,
+                    state={"entry_ordinal": entry_ordinal})
+            else:
+                clear_import_checkpoint(
+                    connection, IMPORTER_NAME, source_id,
+                    manifest["dataset_version"], "tei-entries")
             connection.execute(
                 "UPDATE import_batches SET completed_at=?,status=?,records_seen=?,records_inserted=?,records_skipped=?,error_count=?,notes=? WHERE batch_id=?",
                 (completed_at, status, stats["entries_seen"], stats["entries_processed"],
@@ -422,6 +462,8 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
         stats["source_id"] = source_id
         stats["dataset_version"] = manifest["dataset_version"]
         stats["importer_version"] = IMPORTER_VERSION
+        stats["resumed_from_entry"] = resume_after_entry
+        stats["source_entry_cursor"] = entry_ordinal
         stats["headword_language_code"] = headword_language_code
         stats["translation_language_code"] = translation_language_code
         normalized_report = build_import_report(
@@ -465,11 +507,14 @@ def main(argv=None):
     parser.add_argument("--manifest", default=DEFAULT_MANIFEST)
     parser.add_argument("--max-entries", type=int, default=None)
     parser.add_argument("--commit-every", type=int, default=500)
+    parser.add_argument("--restart", action="store_true",
+                        help="Discard the saved cursor and restart scanning from the beginning")
     parser.add_argument("--report", default=None)
     args = parser.parse_args(argv)
     try:
         result = import_freedict_tei(args.input, args.database, args.manifest,
-                                     args.max_entries, args.report, args.commit_every)
+                                     args.max_entries, args.report, args.commit_every,
+                                     args.restart)
     except (IOError, OSError, ValueError, KeyError, sqlite3.Error, RuntimeError, ET.ParseError) as exc:
         print("FreeDict import failed: {0}".format(exc), file=sys.stderr)
         return 1

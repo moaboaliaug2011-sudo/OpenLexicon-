@@ -55,7 +55,9 @@
 - [x] Keep the WordNet source manifest and attribution notice with the importer
 - [x] Support limited trial imports, completion imports, and idempotent reruns
 - [ ] Run and review the full upstream 2026 dataset in a separate local data pack
-- [ ] Add import reports for all malformed, skipped, duplicate, and unresolved records
+- [x] Add schema v8 with persistent normalized import reports and bounded issue samples for WordNet, Kaikki, FreeDict, and Tatoeba
+- [x] Add JSON report export and recent import-history inspection
+- [ ] Expand source-specific per-record issue taxonomies and resumable checkpoints for every adapter
 - [x] Add a selective Kaikki/Wiktionary JSONL importer, manifest, rights notice, schema support, and synthetic-fixture tests
 - [ ] Download and review the full upstream Kaikki dump; resolve contributor attribution, external-material exceptions, and share-alike requirements before any data-pack release
 

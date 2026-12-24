@@ -1,21 +1,61 @@
 # Data sources and licensing
 
-This file records the policy for external lexical data. The initial demo entries in `data/entries.json` were authored for this prototype and are not copied from commercial dictionaries.
+This file records the policy for external lexical data. The initial demo entries in data/entries.json were authored for this prototype and are not copied from commercial dictionaries.
 
-## Planned sources (not yet imported)
-- Kaikki/Wiktionary: review the applicable CC BY-SA and GFDL obligations for the exact dump and derived data.
-- Open English WordNet: review its CC BY 4.0 license and attribution requirements.
-- FreeDict: check the license of each language pair and release individually.
-- Tatoeba: sentence and audio licenses vary; preserve contributor and license metadata per item.
+## Research report
 
-## Required metadata for every imported dataset
-- Dataset name and source URL
-- Version or retrieval date
-- Exact license and attribution text
-- Modifications made during import
-- Whether share-alike obligations apply
-- Any per-item license exceptions
+The source comparison, current data-size figures, licensing notes, import priorities, and schema requirements are documented in [the Arabic data research report](docs/DATA-RESEARCH-AR.md).
 
-Do not import data from U-Dictionary, Oxford, Cambridge, Collins, or other proprietary resources unless explicit permission is obtained.
+## Source status after the 2026-12-24 review
 
-This document is a project policy, not legal advice. Verify current upstream terms before each import.
+| Source | Intended use | License / rights status | Project decision |
+|---|---|---|---|
+| Kaikki / Wiktionary | Definitions, translations, forms, IPA, labels, etymology | CC BY-SA and GFDL; share-alike and attribution review required | Primary candidate; selective streaming import only |
+| Open English WordNet 2026 | English senses, synsets, semantic relations | CC BY 4.0 | First adapter candidate |
+| Arabic WordNet 4.1 | Arabic lexical entries and aligned concepts | Dataset states CC BY 4.0; author page also shows a TDM reservation; AI-assisted translation methodology | Hold pending clarification of automated-processing rights and quality review |
+| FreeDict EN–AR / AR–EN | Direct bilingual mappings | Each dictionary has its own license in its TEI header; FreeDict says most dictionaries are GPL | Hold until exact archive headers and upstream source are checked |
+| Tatoeba | Bilingual examples | Text is generally CC BY 2.0 FR; a separate CC0 subset exists; audio licenses vary by contributor | Import only with per-sentence attribution/license metadata; audio separately |
+| Wikidata Lexemes | Lemmas, senses, forms, grammatical features | Structured data is CC0 | Supplementary morphology source |
+| Open Multilingual Wordnet | Multilingual concept links | Component licenses vary | Inspect each component separately |
+| U-Dictionary, Collins, Cambridge, Oxford, Longman, Merriam-Webster | Product benchmarking only | Proprietary / API-specific terms | No copying, scraping, or redistribution without explicit permission |
+
+## Mandatory import rules
+
+1. Do not treat a source's aggregate size as a measure of headword or sense quality.
+2. Keep the original upstream identifier, source URL, edition/version, retrieval date, and importer version.
+3. Preserve the exact license, attribution text, and modifications for each dataset.
+4. When rights differ by item (for example, Tatoeba audio or text records), preserve item-level rights and attribution. A dataset-level license alone is not sufficient.
+5. Do not merge two records solely because their spelling matches. Keep homographs, parts of speech, and sense boundaries separate.
+6. Do not attach an example, synonym, or translation to a sense unless the source provides a reliable relation or the link has been reviewed.
+7. Do not import data from proprietary dictionaries or APIs unless explicit permission and the applicable terms permit the intended use.
+8. Do not put large upstream datasets into the application-code repository. Prefer versioned data packs with their own manifests and license notices.
+9. Prefer streaming parsers and bounded batches. Do not load multi-gigabyte dumps into memory.
+10. An item stays pending review until its provenance and rights are verified; pending or rejected items must not be presented as approved content.
+
+## Required dataset manifest fields
+
+- Stable source ID and dataset name
+- Source URL and exact download URL
+- Upstream release/version and upstream publication date
+- Retrieval date
+- Exact license identifier and license URL
+- Required attribution and citation
+- TDM reservation or other special conditions, when applicable
+- Original record ID and item-level license/attribution when applicable
+- Importer name/version and transformation notes
+- Review state and known limitations
+
+## Application code and data are separate
+
+The repository's MIT license applies to the application code. It does not automatically relicense third-party dictionary content. Data packs must carry the license terms that apply to their contents. Mixed-license database bundles require a separate compatibility and redistribution review before release.
+
+## Do not assume licenses
+
+- Kaikki/Wiktionary: apply the terms listed for the exact Wiktionary-derived dump.
+- Open English WordNet: preserve CC BY 4.0 attribution and indicate modifications.
+- FreeDict: inspect the exact dictionary's TEI header; do not assume all FreeDict dictionaries have the same license.
+- Tatoeba: check text and audio separately and preserve author attribution.
+- Arabic WordNet 4.1: resolve the TDM reservation question before automated extraction or redistribution.
+- Open Multilingual Wordnet: inspect the license of each component.
+
+This document is a project policy, not legal advice. Re-check upstream terms before every new release or import.

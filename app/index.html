@@ -189,8 +189,15 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
 
   function relationLabel(type) {
     var labels = {
+      synonym: "مرادف",
+      antonym: "ضد",
       hypernym: "مفهوم أعمّ",
       hyponym: "مفهوم أخصّ",
+      derived: "مشتق من",
+      related: "مرتبط بـ",
+      coordinate_term: "لفظ منسق",
+      holonym: "علاقة الكل والجزء",
+      meronym: "علاقة الجزء والكل",
       instance_hypernym: "فئة أعمّ",
       instance_hyponym: "مثال من الفئة",
       meronym: "علاقة الجزء والكل",
@@ -239,6 +246,13 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
           escapeHtml(item.target_lemma) + '">' + escapeHtml(item.target_lemma) + '</button>' :
           '<span class="pill">' + escapeHtml(targetText) + '</span>');
     }).join("");
+    var otherRelations = (sense.relations || []).filter(function (item) {
+      return item.relation_type !== "synonym" && item.relation_type !== "antonym";
+    }).map(function (item) {
+      return '<span class="pill">' + escapeHtml(relationLabel(item.relation_type)) + '</span> ' +
+        '<button type="button" class="relation" data-search-word="' + escapeHtml(item.target_lemma) +
+        '">' + escapeHtml(item.target_lemma) + '</button>';
+    }).join(" · ");
     var source = "مصدر غير محدد";
     if (sense.source) {
       var licenseState = sense.source.license_status === "approved" ? "الترخيص معتمد" : "الترخيص قيد المراجعة";
@@ -256,6 +270,7 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
       (examples ? '<div class="sectionlabel">أمثلة الاستخدام</div>' + examples : '') +
       renderRelationGroup(sense.relations, "synonym", "مرادفات مرتبطة بهذا المعنى") +
       renderRelationGroup(sense.relations, "antonym", "أضداد") +
+      (otherRelations ? '<div class="sectionlabel">علاقات معجمية أخرى</div><div class="pills">' + otherRelations + '</div>' : '') +
       (semanticRelations ? '<div class="sectionlabel">علاقات دلالية بين المفاهيم</div><div class="pills">' + semanticRelations + '</div>' : '') +
       (senseRelations ? '<div class="sectionlabel">علاقات بين المعاني</div><div class="pills">' + senseRelations + '</div>' : '') +
       (collocations ? '<div class="sectionlabel">تعبيرات وكلمات مصاحبة</div><div class="pills">' + collocations + '</div>' : '') +
@@ -278,6 +293,31 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
         return '<button type="button" class="relation" data-search-word="' + escapeHtml(item.form) +
           '" title="' + escapeHtml(item.form_type) + '">' + escapeHtml(item.form) + '</button>';
       }).join(" · ") + '</div>' : '';
+    var entryTranslations = (entry.entry_translations || []).filter(function (item) {
+      return item.language_code === "ar";
+    });
+    var entryTranslationsBlock = entryTranslations.length ?
+      '<div class="sectionlabel">ترجمات عامة للكلمة — غير مرتبطة بمعنى بعينه</div><div class="translations">' +
+      entryTranslations.map(function (item) {
+        return '<span class="translation" title="' + escapeHtml(item.source_name || "مصدر غير محدد") +
+          '">' + escapeHtml(item.text) + '</span>';
+      }).join("") + '</div>' : '';
+    var entryRelations = entry.entry_relations || [];
+    var entryRelationsBlock = entryRelations.length ?
+      '<div class="sectionlabel">علاقات على مستوى الكلمة</div><div class="pills">' +
+      entryRelations.map(function (item) {
+        return '<span class="pill">' + escapeHtml(relationLabel(item.relation_type)) + '</span> ' +
+          '<button type="button" class="relation" data-search-word="' + escapeHtml(item.target_lemma) +
+          '">' + escapeHtml(item.target_lemma) + '</button>';
+      }).join(" · ") + '</div>' : '';
+    var entryEtymologies = entry.entry_etymologies || [];
+    var entryEtymologiesBlock = entryEtymologies.length ?
+      '<div class="sectionlabel">أصل الكلمة</div>' +
+      entryEtymologies.map(function (item) {
+        return '<div class="example"><div class="definition">' + escapeHtml(item.text) +
+          '</div><div class="source-note">' + escapeHtml(item.source_name || "مصدر غير محدد") +
+          '</div></div>';
+      }).join("") : '';
     var bilingualExamples = entry.bilingual_examples || [];
     var bilingualExamplesBlock = bilingualExamples.length ?
       '<div class="sectionlabel">أمثلة ثنائية اللغة من Tatoeba (تطابق لفظي، لا تحدد معنى قاموسيًا بعينه)</div>' +
@@ -303,7 +343,8 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
       '<button type="button" class="iconbtn ' + (favorite ? 'saved' : '') +
       '" data-favorite="' + escapeHtml(entry.entry_id) + '" aria-pressed="' + favorite + '">' +
       (favorite ? "★ محفوظة" : "☆ حفظ") + '</button></div>' +
-      formsBlock + bilingualExamplesBlock + entry.senses.map(renderSense).join("") + '</article>';
+      formsBlock + entryTranslationsBlock + entryRelationsBlock + entryEtymologiesBlock +
+      bilingualExamplesBlock + entry.senses.map(renderSense).join("") + '</article>';
   }
 
   function showMessage(title, text) {

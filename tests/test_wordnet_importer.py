@@ -153,6 +153,62 @@ class OpenEnglishWordNetImporterTests(unittest.TestCase):
         ).fetchone()[0], 2)
         db.close()
 
+    def test_lexical_pass_resumes_after_committed_entry(self):
+        original_iter = wordnet_importer.iter_lmf_elements
+
+        def interrupt_after_first_entry(path, wanted_name):
+            for ordinal, element in enumerate(original_iter(path, wanted_name), 1):
+                yield element
+                if wanted_name == "LexicalEntry" and ordinal == 1:
+                    raise RuntimeError("simulated WordNet lexical-pass interruption")
+
+        with mock.patch.object(
+                wordnet_importer, "iter_lmf_elements",
+                side_effect=interrupt_after_first_entry):
+            with self.assertRaisesRegex(
+                    RuntimeError, "simulated WordNet lexical-pass interruption"):
+                import_wordnet_lmf(
+                    self.input_xml, self.database, self.manifest_path,
+                    commit_every=1)
+
+        db = sqlite3.connect(self.database)
+        checkpoint = db.execute(
+            "SELECT cursor_value,state_json FROM import_checkpoints "
+            "WHERE importer_name='openlexicon-oewn-lmf' "
+            "AND phase='wordnet-lexical-entries'"
+        ).fetchone()
+        self.assertIsNotNone(checkpoint)
+        self.assertEqual(checkpoint[0], "1")
+        self.assertFalse(json.loads(checkpoint[1])["complete"])
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM entries WHERE source_id='open-english-wordnet-2026-test'"
+        ).fetchone()[0], 1)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM wordnet_pending_senses"
+        ).fetchone()[0], 1)
+        db.close()
+
+        resumed = import_wordnet_lmf(
+            self.input_xml, self.database, self.manifest_path,
+            commit_every=1)
+        self.assertEqual(resumed["status"], "completed")
+        self.assertEqual(resumed["resumed_from_entry"], 1)
+        self.assertEqual(resumed["senses_added"], 4)
+
+        db = sqlite3.connect(self.database)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM entries WHERE source_id='open-english-wordnet-2026-test'"
+        ).fetchone()[0], 4)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM senses WHERE source_id='open-english-wordnet-2026-test'"
+        ).fetchone()[0], 4)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM import_checkpoints "
+            "WHERE importer_name='openlexicon-oewn-lmf'"
+        ).fetchone()[0], 0)
+        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+        db.close()
+
     def test_synset_pass_resumes_from_last_committed_synset(self):
         original_iter = wordnet_importer.iter_lmf_elements
 

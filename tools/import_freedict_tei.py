@@ -275,9 +275,10 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
         connection.commit()
         header_seen = False
         stop_after_limit = False
+        tei_handle = open(input_path, "rb")
         try:
             stack = []
-            for event, element in ET.iterparse(input_path, events=("start", "end")):
+            for event, element in ET.iterparse(tei_handle, events=("start", "end")):
                 if event == "start":
                     stack.append(element)
                     continue
@@ -388,11 +389,11 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
                 ("failed", datetime.datetime.now(datetime.timezone.utc).isoformat(), 1, batch_id))
             connection.commit()
             raise
+        finally:
+            tei_handle.close()
         stats["source_id"] = source_id
         stats["dataset_version"] = manifest["dataset_version"]
         stats["importer_version"] = IMPORTER_VERSION
-        stats["headword_language_code"] = headword_language_code
-        stats["translation_language_code"] = translation_language_code
         stats["headword_language_code"] = headword_language_code
         stats["translation_language_code"] = translation_language_code
         if report_path:

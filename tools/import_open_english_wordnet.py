@@ -16,6 +16,11 @@ import sys
 import uuid
 import xml.etree.ElementTree as ET
 
+try:
+    from tools.import_reporting import build_import_report, persist_import_report, write_import_report
+except ImportError:
+    from import_reporting import build_import_report, persist_import_report, write_import_report
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DATABASE = os.path.join(ROOT, "data", "openlexicon.sqlite")
 DEFAULT_MANIFEST = os.path.join(ROOT, "data", "manifests", "open-english-wordnet-2026.json")
@@ -358,7 +363,8 @@ def _create_temp_tables(connection):
 
 
 def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
-                       manifest_path=DEFAULT_MANIFEST, max_entries=None):
+                       manifest_path=DEFAULT_MANIFEST, max_entries=None,
+                       report_path=None):
     """Import an English WN-LMF XML file in two streaming passes."""
     if not os.path.isfile(input_path):
         raise IOError("WordNet XML file does not exist: {0}".format(input_path))
@@ -411,6 +417,22 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
     example_inserted = 0
     relation_inserted = 0
     skipped = 0
+    skipped_by_reason = {}
+    issue_samples = []
+
+    def mark_skipped(issue_code, message, location=None):
+        nonlocal skipped
+        skipped += 1
+        skipped_by_reason[issue_code] = skipped_by_reason.get(issue_code, 0) + 1
+        if len(issue_samples) < 50:
+            issue = {
+                "severity": "warning",
+                "issue_code": issue_code,
+                "message": message
+            }
+            if location is not None:
+                issue["location"] = str(location)
+            issue_samples.append(issue)
 
     try:
         connection.execute("BEGIN IMMEDIATE")
@@ -435,7 +457,7 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             lemma = (lemma_element.attrib.get("writtenForm", "")
                      if lemma_element is not None else "")
             if not external_entry_id or not lemma.strip():
-                skipped += 1
+                mark_skipped("invalid_lexical_entry", "Lexical entry is missing an ID or lemma.", external_entry_id)
                 continue
 
             raw_pos = lemma_element.attrib.get("partOfSpeech", "u")
@@ -499,7 +521,7 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                 external_sense_id = sense_element.attrib.get("id")
                 synset_external_id = sense_element.attrib.get("synset")
                 if not external_sense_id or not synset_external_id:
-                    skipped += 1
+                    mark_skipped("invalid_sense_reference", "Sense is missing its ID or referenced synset.", external_sense_id)
                     continue
                 sense_ordinal += 1
                 subcat = sense_element.attrib.get("subcat", "")
@@ -535,7 +557,7 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
         for synset_element in iter_lmf_elements(input_path, "Synset"):
             external_synset_id = synset_element.attrib.get("id")
             if not external_synset_id:
-                skipped += 1
+                mark_skipped("missing_synset_id", "Synset record is missing its external ID.")
                 continue
             needed = connection.execute(
                 "SELECT 1 FROM wn_pending_senses WHERE synset_external_id=? LIMIT 1",
@@ -554,7 +576,7 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             if not definition and definitions:
                 definition = clean_text(definitions[0].text or definitions[0].attrib.get("gloss") or "")
             if not definition:
-                skipped += 1
+                mark_skipped("missing_synset_definition", "Referenced synset has no usable definition.", external_synset_id)
                 continue
 
             subject_element = child(synset_element, "subject")
@@ -574,7 +596,7 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                 target = relation.attrib.get("target")
                 relation_type = relation.attrib.get("relType")
                 if not target or not relation_type:
-                    skipped += 1
+                    mark_skipped("invalid_synset_relation", "Synset relation is missing a target or relation type.", external_synset_id)
                     continue
                 relation_id = "semrel-" + stable_id(
                     source_id, external_synset_id, relation_type, target)
@@ -622,7 +644,7 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                 "SELECT definition,part_of_speech FROM synsets WHERE synset_id=?",
                 (synset_id,)).fetchone()
             if not synset or not synset["definition"]:
-                skipped += 1
+                mark_skipped("unresolved_sense_synset", "Sense references a synset that was not imported or has no definition.", synset_external_id)
                 continue
 
             if entry_id not in next_sense_numbers:
@@ -769,7 +791,46 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
              entry_created + form_inserted + pronunciation_inserted + synset_created +
              sense_inserted + example_inserted + relation_inserted,
              skipped, os.path.basename(input_path), notes, batch_id))
+        unresolved_semantic = connection.execute(
+            "SELECT COUNT(*) FROM semantic_relations WHERE source_id=? "
+            "AND target_synset_id IS NULL AND target_external_id IS NOT NULL",
+            (source_id,)).fetchone()[0]
+        unresolved_sense = connection.execute(
+            "SELECT COUNT(*) FROM sense_relations WHERE source_id=? "
+            "AND target_sense_id IS NULL AND target_external_id IS NOT NULL",
+            (source_id,)).fetchone()[0]
+        unresolved_relations = int(unresolved_semantic) + int(unresolved_sense)
+        normalized_report = build_import_report(
+            IMPORTER_NAME, IMPORTER_VERSION, source_id, manifest["dataset_version"],
+            batch_id, status, started_at, completed_at, [input_path],
+            counts={
+                "records_seen": records_seen,
+                "records_processed": entry_seen + synset_seen,
+                "records_inserted": entry_created + form_inserted + pronunciation_inserted +
+                                    synset_created + sense_inserted + example_inserted + relation_inserted,
+                "records_skipped": skipped,
+                "records_invalid": skipped,
+                "records_duplicate": None,
+                "records_unresolved": unresolved_relations
+            },
+            metrics={
+                "lexical_entries_seen": entry_seen,
+                "entries_created": entry_created,
+                "forms_added": form_inserted,
+                "pronunciations_added": pronunciation_inserted,
+                "synsets_seen": synset_seen,
+                "senses_added": sense_inserted,
+                "examples_added": example_inserted,
+                "relations_added": relation_inserted,
+                "unresolved_semantic_relations": int(unresolved_semantic),
+                "unresolved_sense_relations": int(unresolved_sense),
+                "skipped_by_reason": skipped_by_reason,
+                "maximum_entries": max_entries
+            },
+            issues=issue_samples)
+        persist_import_report(connection, normalized_report)
         connection.commit()
+        write_import_report(report_path, normalized_report)
         return {
             "batch_id": batch_id,
             "source_id": source_id,
@@ -785,9 +846,50 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             "skipped": skipped,
             "status": status
         }
-    except Exception:
+    except Exception as exc:
         if connection.in_transaction:
             connection.rollback()
+        failed_at = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            ensure_source(connection, manifest)
+            connection.execute(
+                "INSERT OR IGNORE INTO import_batches "
+                "(batch_id,source_id,dataset_version,importer_name,importer_version,"
+                "started_at,completed_at,status,records_seen,records_inserted,records_skipped,"
+                "error_count,input_name,notes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (batch_id, manifest["source_id"], manifest["dataset_version"],
+                 IMPORTER_NAME, IMPORTER_VERSION, started_at, failed_at, "failed",
+                 entry_seen + synset_seen,
+                 entry_created + form_inserted + pronunciation_inserted + synset_created +
+                 sense_inserted + example_inserted + relation_inserted,
+                 skipped, 1, os.path.basename(input_path), str(exc)[:1000]))
+            failed_report = build_import_report(
+                IMPORTER_NAME, IMPORTER_VERSION, manifest["source_id"],
+                manifest["dataset_version"], batch_id, "failed", started_at, failed_at,
+                [input_path],
+                counts={
+                    "records_seen": entry_seen + synset_seen,
+                    "records_processed": entry_seen + synset_seen,
+                    "records_inserted": entry_created + form_inserted + pronunciation_inserted +
+                                        synset_created + sense_inserted + example_inserted + relation_inserted,
+                    "records_skipped": skipped,
+                    "records_invalid": skipped,
+                    "records_duplicate": None,
+                    "records_unresolved": None
+                },
+                metrics={"skipped_by_reason": skipped_by_reason},
+                issues=issue_samples + [{
+                    "issue_code": "wordnet_import_failed",
+                    "message": str(exc)
+                }],
+                error=str(exc))
+            persist_import_report(connection, failed_report)
+            connection.commit()
+            write_import_report(report_path, failed_report)
+        except Exception:
+            if connection.in_transaction:
+                connection.rollback()
         raise
     finally:
         connection.close()
@@ -801,10 +903,12 @@ def main(argv=None):
     parser.add_argument("--manifest", default=DEFAULT_MANIFEST)
     parser.add_argument("--max-entries", type=int, default=None,
                         help="Optional limit for a small trial import")
+    parser.add_argument("--report", default=None,
+                        help="Optional path for a normalized JSON import report")
     args = parser.parse_args(argv)
     try:
         result = import_wordnet_lmf(
-            args.input, args.database, args.manifest, args.max_entries)
+            args.input, args.database, args.manifest, args.max_entries, args.report)
     except (IOError, OSError, ValueError, KeyError, sqlite3.Error, ET.ParseError,
             RuntimeError) as exc:
         print("WordNet import failed: {0}".format(exc), file=sys.stderr)

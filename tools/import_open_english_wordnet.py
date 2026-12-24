@@ -396,6 +396,8 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
     resume_after_synset = 0
     resume_after_sense = 0
     materialized_sense_records = 0
+    resume_after_sense_relation_rowid = 0
+    sense_relation_inserted = 0
     started_at = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
     entry_seen = 0
     entry_created = 0
@@ -460,6 +462,13 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             "issue_samples": issue_samples[:50]
         }
 
+    def sense_relation_state_payload(complete, processed_records):
+        return {
+            "complete": bool(complete),
+            "processed_records": int(processed_records),
+            "sense_relation_inserted": sense_relation_inserted
+        }
+
     try:
         connection.execute("BEGIN IMMEDIATE")
         ensure_source(connection, manifest)
@@ -497,6 +506,9 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             clear_import_checkpoint(
                 connection, IMPORTER_NAME, source_id,
                 manifest["dataset_version"], "wordnet-sense-materialization")
+            clear_import_checkpoint(
+                connection, IMPORTER_NAME, source_id,
+                manifest["dataset_version"], "wordnet-sense-relation-resolution")
             synset_checkpoint = None
             synset_phase_complete = False
         if synset_checkpoint and lexical_complete:
@@ -928,42 +940,114 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             connection.commit()
             sense_materialization_complete = True
 
-        # Resolve sense-level relations when both endpoints were imported.
-        pending_relations = connection.execute(
-            "SELECT source_external_id,target_external_id,relation_type,note "
-            "FROM wordnet_pending_sense_relations WHERE stage_key=?", (stage_key,)).fetchall()
-        for relation in pending_relations:
-            source_sense_id = "sense-" + stable_id(source_id, relation["source_external_id"])
-            target_sense_id = "sense-" + stable_id(source_id, relation["target_external_id"])
-            source_exists = connection.execute(
-                "SELECT 1 FROM senses WHERE sense_id=?", (source_sense_id,)).fetchone()
-            if not source_exists:
-                continue
-            target_exists = connection.execute(
-                "SELECT 1 FROM senses WHERE sense_id=?", (target_sense_id,)).fetchone()
-            relation_id = "srel-" + stable_id(
-                source_id, relation["source_external_id"],
-                relation["target_external_id"], relation["relation_type"])
-            cursor = connection.execute(
-                "INSERT OR IGNORE INTO sense_relations "
-                "(relation_id,source_sense_id,target_sense_id,target_external_id,relation_type,"
-                "source_id,source_record_id,note,review_status) VALUES (?,?,?,?,?,?,?,?,?)",
-                (relation_id, source_sense_id,
-                 target_sense_id if target_exists else None,
-                 relation["target_external_id"], relation["relation_type"],
-                 source_id, relation["source_external_id"],
-                 relation["note"], "needs_review"))
-            if cursor.rowcount:
-                relation_inserted += 1
-                record_provenance(
-                    connection, "sense_relation", relation_id, source_id,
-                    relation["source_external_id"], review_status="needs_review",
-                    modifications="Imported typed WordNet sense relation.")
-            if target_exists:
-                connection.execute(
-                    "UPDATE sense_relations SET target_sense_id=? "
-                    "WHERE relation_id=? AND target_sense_id IS NULL",
-                    (target_sense_id, relation_id))
+        # Resolve sense-level relations in bounded rowid batches. Once all
+        # upstream phases are complete, each batch and its rowid cursor commit
+        # together so a large relation graph can resume safely after interruption.
+        relation_checkpoint = load_import_checkpoint(
+            connection, IMPORTER_NAME, source_id, manifest["dataset_version"],
+            "wordnet-sense-relation-resolution", input_signature, restart=restart)
+        relation_resolution_allowed = bool(
+            materialization_allowed and sense_materialization_complete)
+        if relation_checkpoint and not relation_resolution_allowed:
+            clear_import_checkpoint(
+                connection, IMPORTER_NAME, source_id,
+                manifest["dataset_version"], "wordnet-sense-relation-resolution")
+            relation_checkpoint = None
+
+        relation_state = (
+            relation_checkpoint.get("state", {}) if relation_checkpoint else {}
+        )
+        sense_relation_resolution_complete = bool(
+            relation_resolution_allowed and relation_checkpoint and
+            relation_state.get("complete")
+        )
+        relation_rowid = 0
+        relation_records_processed = 0
+        if relation_checkpoint and relation_resolution_allowed:
+            try:
+                relation_rowid = int(relation_checkpoint["cursor_value"])
+                if relation_rowid < 0:
+                    raise ValueError("negative relation cursor")
+            except (TypeError, ValueError):
+                raise ValueError(
+                    "The stored WordNet sense-relation cursor is invalid.")
+            relation_records_processed = int(relation_checkpoint["records_committed"])
+            resume_after_sense_relation_rowid = relation_rowid
+            sense_relation_inserted = int(
+                relation_state.get("sense_relation_inserted", 0))
+            relation_inserted += sense_relation_inserted
+
+        if not sense_relation_resolution_complete:
+            while True:
+                pending_relations = connection.execute(
+                    "SELECT rowid AS staging_rowid,source_external_id,target_external_id,"
+                    "relation_type,note FROM wordnet_pending_sense_relations "
+                    "WHERE stage_key=? AND rowid>? ORDER BY rowid LIMIT ?",
+                    (stage_key, relation_rowid, int(commit_every))).fetchall()
+                if not pending_relations:
+                    break
+
+                for relation in pending_relations:
+                    source_sense_id = "sense-" + stable_id(
+                        source_id, relation["source_external_id"])
+                    target_sense_id = "sense-" + stable_id(
+                        source_id, relation["target_external_id"])
+                    source_exists = connection.execute(
+                        "SELECT 1 FROM senses WHERE sense_id=?",
+                        (source_sense_id,)).fetchone()
+                    if not source_exists:
+                        continue
+                    target_exists = connection.execute(
+                        "SELECT 1 FROM senses WHERE sense_id=?",
+                        (target_sense_id,)).fetchone()
+                    relation_id = "srel-" + stable_id(
+                        source_id, relation["source_external_id"],
+                        relation["target_external_id"], relation["relation_type"])
+                    cursor = connection.execute(
+                        "INSERT OR IGNORE INTO sense_relations "
+                        "(relation_id,source_sense_id,target_sense_id,target_external_id,"
+                        "relation_type,source_id,source_record_id,note,review_status) "
+                        "VALUES (?,?,?,?,?,?,?,?,?)",
+                        (relation_id, source_sense_id,
+                         target_sense_id if target_exists else None,
+                         relation["target_external_id"], relation["relation_type"],
+                         source_id, relation["source_external_id"],
+                         relation["note"], "needs_review"))
+                    if cursor.rowcount:
+                        relation_inserted += 1
+                        sense_relation_inserted += 1
+                        record_provenance(
+                            connection, "sense_relation", relation_id, source_id,
+                            relation["source_external_id"], review_status="needs_review",
+                            modifications="Imported typed WordNet sense relation.")
+                    if target_exists:
+                        connection.execute(
+                            "UPDATE sense_relations SET target_sense_id=? "
+                            "WHERE relation_id=? AND target_sense_id IS NULL",
+                            (target_sense_id, relation_id))
+
+                relation_rowid = int(pending_relations[-1]["staging_rowid"])
+                relation_records_processed += len(pending_relations)
+                if relation_resolution_allowed:
+                    save_import_checkpoint(
+                        connection, IMPORTER_NAME, source_id,
+                        manifest["dataset_version"],
+                        "wordnet-sense-relation-resolution",
+                        input_signature, relation_rowid,
+                        relation_records_processed, batch_id=batch_id,
+                        state=sense_relation_state_payload(
+                            False, relation_records_processed))
+                    connection.commit()
+
+        if relation_resolution_allowed and not sense_relation_resolution_complete:
+            save_import_checkpoint(
+                connection, IMPORTER_NAME, source_id, manifest["dataset_version"],
+                "wordnet-sense-relation-resolution", input_signature,
+                relation_rowid, relation_records_processed, batch_id=batch_id,
+                state=sense_relation_state_payload(
+                    True, relation_records_processed))
+            connection.commit()
+            sense_relation_resolution_complete = True
 
         # Resolve graph edges after all imported synsets are present.
         connection.execute(
@@ -1042,6 +1126,8 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                 "senses_added": sense_inserted,
                 "examples_added": example_inserted,
                 "relations_added": relation_inserted,
+                "sense_relations_added": sense_relation_inserted,
+                "sense_relation_records_processed": relation_records_processed,
                 "unresolved_semantic_relations_in_source": int(unresolved_semantic),
                 "unresolved_sense_relations_in_source": int(unresolved_sense),
                 "skipped_by_reason": skipped_by_reason,
@@ -1082,7 +1168,8 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             "status": status,
             "resumed_from_entry": resume_after_entry,
             "resumed_from_synset": resume_after_synset,
-            "resumed_from_sense": resume_after_sense
+            "resumed_from_sense": resume_after_sense,
+            "resumed_from_sense_relation_rowid": resume_after_sense_relation_rowid
         }
     except Exception as exc:
         if connection.in_transaction:
@@ -1146,7 +1233,7 @@ def main(argv=None):
     parser.add_argument("--max-entries", type=int, default=None,
                         help="Optional limit for a small trial import")
     parser.add_argument("--commit-every", type=int, default=500,
-                        help="Commit a durable checkpoint every N lexical entries, synset records, and materialized senses")
+                        help="Commit a durable checkpoint every N lexical entries, synsets, materialized senses, and sense relations")
     parser.add_argument("--restart", action="store_true",
                         help="Discard saved checkpoints and staging rows, then start over")
     parser.add_argument("--report", default=None,

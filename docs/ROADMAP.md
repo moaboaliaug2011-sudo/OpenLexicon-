@@ -63,6 +63,7 @@
 - [x] Integrate automatic checkpoint resume into chunk-committing Kaikki JSONL and FreeDict TEI importers
 - [x] Add durable WordNet lexical-entry batch checkpoints and resumable per-synset source-record checkpoints
 - [x] Add bounded, keyset-based checkpoints for WordNet sense materialization
+- [x] Add bounded, resumable WordNet sense-relation resolution
 - [x] Add persistent Tatoeba sentence staging with independent sentence-file and links-file checkpoints
 - [ ] Expand source-specific per-record issue taxonomies and resumable checkpoints for every adapter
 - [x] Add a selective Kaikki/Wiktionary JSONL importer, manifest, rights notice, schema support, and synthetic-fixture tests

@@ -11,7 +11,7 @@ from collections import defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DATABASE = os.path.join(ROOT, "data", "openlexicon.sqlite")
-EXPECTED_SCHEMA_VERSION = 8
+EXPECTED_SCHEMA_VERSION = 9
 EXPECTED_TABLES = set((
     "sources", "entries", "pronunciations", "senses", "translations", "examples",
     "relations", "collocations", "tags", "sense_tags", "import_runs",
@@ -20,7 +20,7 @@ EXPECTED_TABLES = set((
     "syntactic_behaviours", "entry_syntactic_behaviours",
     "sense_syntactic_behaviours", "bilingual_examples", "bilingual_example_terms",
     "entry_translations", "entry_relations", "entry_etymologies",
-    "import_batch_reports", "import_batch_issues"
+    "import_batch_reports", "import_batch_issues", "import_checkpoints"
 ))
 REQUIRED_COLUMNS = {
     "sources": ("source_id", "name", "license_id", "license_status"),
@@ -34,7 +34,10 @@ REQUIRED_COLUMNS = {
               "grammatical_features_json", "source_id"),
     "record_provenance": ("provenance_id", "record_type", "record_id", "source_id", "review_status"),
     "import_batch_reports": ("batch_id", "report_version", "report_json", "created_at"),
-    "import_batch_issues": ("issue_id", "batch_id", "severity", "issue_code", "message", "created_at")
+    "import_batch_issues": ("issue_id", "batch_id", "severity", "issue_code", "message", "created_at"),
+    "import_checkpoints": ("checkpoint_id", "importer_name", "source_id", "dataset_version",
+                           "phase", "input_signature", "cursor_value", "status",
+                           "state_json", "updated_at")
 }
 REVIEW_STATES = set(("raw", "normalized", "needs_review", "approved", "rejected"))
 
@@ -125,7 +128,7 @@ def validate_database(database_path, expected_schema=EXPECTED_SCHEMA_VERSION):
             "sources", "entries", "senses", "translations", "examples", "forms",
             "synsets", "semantic_relations", "sense_relations", "bilingual_examples",
             "entry_translations", "entry_relations", "entry_etymologies", "record_provenance",
-            "import_batches"
+            "import_batches", "import_checkpoints"
         )
         for table in count_tables:
             if table in existing_tables:

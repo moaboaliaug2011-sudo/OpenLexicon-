@@ -117,6 +117,14 @@ python tools\import_freedict_eng_ara.py --input "C:\Dictionaries\\eng-ara.tei" -
 
 **تنبيه الترخيص:** المصدر يعلن GPL-2.0-or-later. أضفنا نص `COPYING` الكامل وقائمة `AUTHORS` والإشعار. يجب أن تظل بيانات FreeDict حزمة مستقلة بهذا الترخيص إلى أن نكمل مراجعة طريقة توزيعها مع التطبيق. كما أن الإصدار المثبت قديم، وآخر تعديل مذكور في رأس الملف يعود إلى 2017. لم نستورد الملف الكامل حتى الآن. راجع `data/licenses/FREEDICT-ENG-ARA-NOTICE.md`.
 
+وللبحث في الاتجاه العكسي (Arabic → English)، نزّل [ملف TEI العربي–الإنجليزي المثبت](https://raw.githubusercontent.com/freedict/fd-dictionaries/a1ee7d7264d51127cc6451a0fe003b16c3857bee/ara-eng/ara-eng.tei)، ثم شغّل المستورد العام مع manifest الاتجاه العكسي:
+
+```bat
+python tools\import_freedict_tei.py --input "C:\Dictionaries\ara-eng.tei" --manifest "data\manifests\freedict-ara-eng-0.6.3.json" --max-entries 1000
+```
+
+احذف `--max-entries 1000` لإكمال الاتجاه العربي–الإنجليزي. هذا الملف أيضًا إصدار 0.6.3 قديم من 2017، وحالته القانونية والمراجعة اللغوية ما زالت قيد المراجعة.
+
 ## المميزات الحالية
 
 - البحث في الكلمات الإنجليزية والترجمات العربية والتعريفات.

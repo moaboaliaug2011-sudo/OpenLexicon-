@@ -286,7 +286,8 @@ def import_freedict(input_path, database_path=DEFAULT_DATABASE,
                             stats["header"].get("expected_entries") != int(manifest["expected_entries"])):
                         raise ValueError("FreeDict TEI headword extent does not match the manifest.")
                     license_text = stats["header"]["license_text"].casefold()
-                    if "gnu general public license" not in license_text or "version 2" not in license_text:
+                    if ("gnu general public license" not in license_text or
+                            not ("version 2" in license_text or "ver. 2" in license_text)):
                         raise ValueError("The TEI header does not contain the expected GPL v2-or-later statement.")
                     if stats["header"]["title"] and "english-arabic" not in stats["header"]["title"].casefold():
                         raise ValueError("Unexpected TEI title; expected the English-Arabic FreeDict dictionary.")

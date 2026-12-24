@@ -11,7 +11,7 @@ from collections import defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DATABASE = os.path.join(ROOT, "data", "openlexicon.sqlite")
-EXPECTED_SCHEMA_VERSION = 7
+EXPECTED_SCHEMA_VERSION = 8
 EXPECTED_TABLES = set((
     "sources", "entries", "pronunciations", "senses", "translations", "examples",
     "relations", "collocations", "tags", "sense_tags", "import_runs",
@@ -19,7 +19,8 @@ EXPECTED_TABLES = set((
     "record_provenance", "import_batches", "schema_migrations", "sense_relations",
     "syntactic_behaviours", "entry_syntactic_behaviours",
     "sense_syntactic_behaviours", "bilingual_examples", "bilingual_example_terms",
-    "entry_translations", "entry_relations", "entry_etymologies"
+    "entry_translations", "entry_relations", "entry_etymologies",
+    "import_batch_reports", "import_batch_issues"
 ))
 REQUIRED_COLUMNS = {
     "sources": ("source_id", "name", "license_id", "license_status"),
@@ -31,7 +32,9 @@ REQUIRED_COLUMNS = {
     "examples": ("example_id", "sense_id", "sentence", "sentence_language", "source_id"),
     "forms": ("form_id", "entry_id", "form", "normalized_form",
               "grammatical_features_json", "source_id"),
-    "record_provenance": ("provenance_id", "record_type", "record_id", "source_id", "review_status")
+    "record_provenance": ("provenance_id", "record_type", "record_id", "source_id", "review_status"),
+    "import_batch_reports": ("batch_id", "report_version", "report_json", "created_at"),
+    "import_batch_issues": ("issue_id", "batch_id", "severity", "issue_code", "message", "created_at")
 }
 REVIEW_STATES = set(("raw", "normalized", "needs_review", "approved", "rejected"))
 

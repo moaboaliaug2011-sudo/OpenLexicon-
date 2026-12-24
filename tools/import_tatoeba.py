@@ -278,7 +278,7 @@ def import_tatoeba(sentences_path, links_path, database_path=DEFAULT_DATABASE,
         if not sentence_phase_complete:
             last_sentence_line = resume_after_sentence_line
             with open_text_input(sentences_path, "sentences_detailed.csv") as handle:
-                reader = csv.reader(handle, delimiter="\\t")
+                reader = csv.reader(handle, delimiter="\t")
                 for line_number, row in enumerate(reader, 1):
                     if line_number <= resume_after_sentence_line:
                         continue
@@ -352,7 +352,7 @@ def import_tatoeba(sentences_path, links_path, database_path=DEFAULT_DATABASE,
         if not link_phase_complete:
             last_link_line = resume_after_link_line
             with open_text_input(links_path, "links.csv") as handle:
-                reader = csv.reader(handle, delimiter="\\t")
+                reader = csv.reader(handle, delimiter="\t")
                 for line_number, row in enumerate(reader, 1):
                     if line_number <= resume_after_link_line:
                         continue

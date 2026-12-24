@@ -707,9 +707,11 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
             connection.execute(
                 "UPDATE import_batches SET completed_at=?,status=?,records_seen=?,"
                 "records_inserted=?,records_skipped=?,error_count=?,notes=? WHERE batch_id=?",
-                (completed_at, "completed", stats["records_seen"],
-                 stats["entries_inserted"], stats["records_skipped"],
-                 stats["invalid_json_lines"],
+                (completed_at,
+                 "completed_partial" if max_records is not None and
+                 stats["records_processed"] >= int(max_records) else "completed",
+                 stats["records_seen"], stats["records_processed"],
+                 stats["records_skipped"], stats["invalid_json_lines"],
                  "English-only selective import. Limits apply to eligible English records; "
                  "unassigned translations and relations remain entry-level.",
                  batch_id))

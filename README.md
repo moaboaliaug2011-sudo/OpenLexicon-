@@ -70,19 +70,19 @@ Keep the full attribution/license notices in data/licenses/OPEN-ENGLISH-WORDNET-
 
 ## Import Tatoeba English-Arabic examples
 
-The repository includes a streaming text-only Tatoeba importer. It stores the English sentence, its linked Arabic sentence, each contributor username, both upstream sentence IDs, and direct sentence URLs. It accepts plain TSV, gzip/bzip2 TSV, and \`.tar.bz2\` archives without extracting them to a folder.
+The repository includes a streaming text-only Tatoeba importer. It stores the English sentence, its linked Arabic sentence, each contributor username, both upstream sentence IDs, and direct sentence URLs. It accepts plain TSV, gzip/bzip2 TSV, and `.tar.bz2` archives without extracting them to a folder.
 
-1. Download \`sentences_detailed.tar.bz2\` and \`links.tar.bz2\` from the [official Tatoeba downloads page](https://tatoeba.org/en/downloads).
+1. Download `sentences_detailed.tar.bz2` and `links.tar.bz2` from the [official Tatoeba downloads page](https://tatoeba.org/en/downloads).
 2. Ensure that the disk has enough free space. The importer stages the English and Arabic sentences in a temporary SQLite table on disk rather than keeping the full export in RAM.
 3. Run:
 
-\`\`\`bat
+```bat
 python tools\import_tatoeba.py --sentences "C:\Dictionaries\sentences_detailed.tar.bz2" --links "C:\Dictionaries\links.tar.bz2"
-\`\`\`
+```
 
-For a limited trial, add \`--max-pairs 500\`. This still reads and stages the full detailed-sentences file first; the option limits the number of pairs inserted, not the initial staging pass.
+For a limited trial, add `--max-pairs 500`. This still reads and stages the full detailed-sentences file first; the option limits the number of pairs inserted, not the initial staging pass.
 
-This adapter is reviewed only for Tatoeba text exports under CC BY 2.0 FR and rejects a manifest with another license identifier. It preserves both contributor usernames, sentence IDs, direct links, and the license link. It does not import audio. Examples are displayed for exact English headword or inflection matches, but they are not automatically assigned to a dictionary sense. Linguistic review remains separate from license status. Keep \`data/licenses/TATOEBA-CC-BY-2.0-FR-NOTICE.md\` with redistributed data.
+This adapter is reviewed only for Tatoeba text exports under CC BY 2.0 FR and rejects a manifest with another license identifier. It preserves both contributor usernames, sentence IDs, direct links, and the license link. It does not import audio. Examples are displayed for exact English headword or inflection matches, but they are not automatically assigned to a dictionary sense. Linguistic review remains separate from license status. Keep `data/licenses/TATOEBA-CC-BY-2.0-FR-NOTICE.md` with redistributed data.
 
 ## Current application features
 

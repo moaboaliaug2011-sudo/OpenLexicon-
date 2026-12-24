@@ -17,9 +17,9 @@ except ImportError:
 
 def import_freedict(input_path, database_path=DEFAULT_DATABASE,
                     manifest_path=DEFAULT_MANIFEST, max_entries=None,
-                    report_path=None, commit_every=500):
+                    report_path=None, commit_every=500, restart=False):
     return import_freedict_tei(input_path, database_path, manifest_path,
-                               max_entries, report_path, commit_every)
+                               max_entries, report_path, commit_every, restart)
 
 
 def main(argv=None):

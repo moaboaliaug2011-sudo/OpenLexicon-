@@ -217,8 +217,9 @@ class FreeDictImporterTests(unittest.TestCase):
 
     def test_mismatched_header_count_is_rejected(self):
         manifest = os.path.join(self.temp, "wrong-manifest.json")
+        with open(self.manifest, "r", encoding="utf-8") as source_handle:
+            data = json.load(source_handle)
         with open(manifest, "w", encoding="utf-8") as handle:
-            data = json.load(open(self.manifest, "r", encoding="utf-8"))
             data["expected_entries"] = 99
             data.pop("source_file_git_blob_sha", None)
             data["source_id"] = "freedict-test-wrong"

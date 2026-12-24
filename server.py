@@ -61,7 +61,7 @@ def entry_payload(connection, entry_id):
         (entry_id,)).fetchall()
     forms = connection.execute(
         "SELECT form, form_type, grammatical_features_json, review_status "
-        "FROM forms WHERE entry_id = ? ORDER BY form_type, normalized_form",
+        "FROM forms WHERE entry_id = ? ORDER BY CASE WHEN form_type='lemma' THEN 0 ELSE 1 END, normalized_form",
         (entry_id,)).fetchall()
     entry_sources = connection.execute(
         "SELECT s.source_id, s.name, s.license_id, s.license_status, es.source_record_id, es.review_status "

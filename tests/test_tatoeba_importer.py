@@ -127,7 +127,6 @@ class TatoebaImporterTests(unittest.TestCase):
         db.close()
 
     def test_reads_tar_bz2_exports_without_extracting_them(self):
-        root = os.path.dirname(os.path.dirname(__file__))
         sentences_archive = os.path.join(self.temp, "sentences_detailed.tar.bz2")
         links_archive = os.path.join(self.temp, "links.tar.bz2")
 

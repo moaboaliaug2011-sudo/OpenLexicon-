@@ -103,9 +103,10 @@ Legal review and linguistic quality review are separate. An open license does no
 
 Import a limited FreeDict trial:
 
-    python tools/import_freedict_eng_ara.py --input "C:\\Dictionaries\\eng-ara.tei" --max-entries 1000 --report "freedict-trial-report.json"
+    python tools/import_freedict_eng_ara.py --input "C:\Dictionaries\\eng-ara.tei" --max-entries 1000 --report "freedict-trial-report.json"
 
 Remove `--max-entries 1000` for a complete import after obtaining the pinned TEI source file.
+
 ### Import batch behavior
 The WordNet adapter creates an import_batches record with status completed or completed_partial. It retains source IDs and item-level provenance. Unresolved relation targets are kept as upstream IDs and are resolved when the target arrives in a later import.
 
@@ -132,7 +133,7 @@ Run a small Tatoeba trial (the complete detailed-sentences file is still staged 
 
 Import a limited Kaikki JSONL trial (the compressed upstream file must be downloaded separately):
 
-    python tools/import_kaikki.py --input "C:\\Dictionaries\\raw-wiktextract-data.jsonl.gz" --max-records 1000 --report "kaikki-trial-report.json"
+    python tools/import_kaikki.py --input "C:\Dictionaries\\raw-wiktextract-data.jsonl.gz" --max-records 1000 --report "kaikki-trial-report.json"
 
 Run the full Kaikki pass by removing --max-records. The source is pending rights review; do not redistribute its output until its notice and license obligations have been reviewed.
 

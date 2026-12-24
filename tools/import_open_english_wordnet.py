@@ -393,6 +393,7 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
     batch_id = "batch-" + uuid.uuid4().hex
     lexical_checkpoint = None
     synset_checkpoint = None
+    resume_after_synset = 0
     started_at = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
     entry_seen = 0
     entry_created = 0
@@ -483,6 +484,7 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             synset_checkpoint = None
             synset_phase_complete = False
         if synset_checkpoint and lexical_complete:
+            resume_after_synset = int(synset_checkpoint["cursor_value"])
             synset_seen = int(synset_state.get("synset_seen", 0))
             synset_created = int(synset_state.get("synset_created", 0))
             sense_inserted = int(synset_state.get("sense_inserted", 0))
@@ -634,81 +636,97 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
 
         # Pass 2: synsets and semantic relations. Durable staging allows this
         # pass to be replayed safely without repeating the completed lexical pass.
+        # Pass 2: synsets and semantic relations. When the lexical pass is complete,
+        # each committed chunk has a source-record cursor so an interrupted multi-GB
+        # XML scan resumes without replaying already committed synsets.
+        synset_ordinal = 0
         if not synset_phase_complete:
             for synset_element in iter_lmf_elements(input_path, "Synset"):
+                synset_ordinal += 1
+                if synset_ordinal <= resume_after_synset:
+                    continue
+
                 external_synset_id = synset_element.attrib.get("id")
                 if not external_synset_id:
                     mark_skipped("missing_synset_id", "Synset record is missing its external ID.")
-                    continue
-                needed = connection.execute(
-                    "SELECT 1 FROM wordnet_pending_senses WHERE stage_key=? AND synset_external_id=? LIMIT 1",
-                    (stage_key, external_synset_id)).fetchone()
-                if not needed:
-                    continue
+                else:
+                    needed = connection.execute(
+                        "SELECT 1 FROM wordnet_pending_senses WHERE stage_key=? AND synset_external_id=? LIMIT 1",
+                        (stage_key, external_synset_id)).fetchone()
+                    if needed:
+                        definitions = children(synset_element, "Definition")
+                        definition = ""
+                        for item in definitions:
+                            item_language = language_attribute(item, language).lower()
+                            value = clean_text(item.text or item.attrib.get("gloss") or "")
+                            if value and (item_language == language or item_language.startswith(language + "-")):
+                                definition = value
+                                break
+                        if not definition and definitions:
+                            definition = clean_text(definitions[0].text or definitions[0].attrib.get("gloss") or "")
+                        if not definition:
+                            mark_skipped("missing_synset_definition", "Referenced synset has no usable definition.", external_synset_id)
+                        else:
+                            subject_element = child(synset_element, "subject")
+                            lexfile = clean_text(subject_element.text) if subject_element is not None else ""
+                            if not lexfile:
+                                lexfile = synset_element.attrib.get("lexfile")
+                            synset_id, was_created = add_synset(
+                                connection, source_id, external_synset_id, language,
+                                pos_name(synset_element.attrib.get("partOfSpeech", "u")),
+                                definition, synset_element.attrib.get("ili"),
+                                lexfile, manifest.get("source_url"))
+                            synset_seen += 1
+                            if was_created:
+                                synset_created += 1
 
-                definitions = children(synset_element, "Definition")
-                definition = ""
-                for item in definitions:
-                    item_language = language_attribute(item, language).lower()
-                    value = clean_text(item.text or item.attrib.get("gloss") or "")
-                    if value and (item_language == language or item_language.startswith(language + "-")):
-                        definition = value
-                        break
-                if not definition and definitions:
-                    definition = clean_text(definitions[0].text or definitions[0].attrib.get("gloss") or "")
-                if not definition:
-                    mark_skipped("missing_synset_definition", "Referenced synset has no usable definition.", external_synset_id)
-                    continue
+                            for relation in children(synset_element, "SynsetRelation"):
+                                target = relation.attrib.get("target")
+                                relation_type = relation.attrib.get("relType")
+                                if not target or not relation_type:
+                                    mark_skipped("invalid_synset_relation", "Synset relation is missing a target or relation type.", external_synset_id)
+                                    continue
+                                relation_id = "semrel-" + stable_id(
+                                    source_id, external_synset_id, relation_type, target)
+                                cursor = connection.execute(
+                                    "INSERT OR IGNORE INTO semantic_relations "
+                                    "(relation_id,source_synset_id,target_external_id,relation_type,source_id,"
+                                    "source_record_id,note,review_status) VALUES (?,?,?,?,?,?,?,?)",
+                                    (relation_id, synset_id, target, relation_type, source_id,
+                                     external_synset_id, relation.attrib.get("note"), "needs_review"))
+                                if cursor.rowcount:
+                                    relation_inserted += 1
+                                    record_provenance(
+                                        connection, "semantic_relation", relation_id, source_id,
+                                        external_synset_id, review_status="needs_review",
+                                        modifications="Imported typed WordNet synset relation.")
 
-                subject_element = child(synset_element, "subject")
-                lexfile = clean_text(subject_element.text) if subject_element is not None else ""
-                if not lexfile:
-                    lexfile = synset_element.attrib.get("lexfile")
-                synset_id, was_created = add_synset(
-                    connection, source_id, external_synset_id, language,
-                    pos_name(synset_element.attrib.get("partOfSpeech", "u")),
-                    definition, synset_element.attrib.get("ili"),
-                    lexfile, manifest.get("source_url"))
-                synset_seen += 1
-                if was_created:
-                    synset_created += 1
+                            example_ordinal = 0
+                            for example in children(synset_element, "Example"):
+                                text_value = clean_text(example.text)
+                                if text_value:
+                                    example_ordinal += 1
+                                    connection.execute(
+                                        "INSERT INTO wordnet_pending_synset_examples "
+                                        "(stage_key,synset_external_id,ordinal,sentence,language) VALUES (?,?,?,?,?)",
+                                        (stage_key, external_synset_id, example_ordinal,
+                                         text_value, language_attribute(example, language)))
 
-                for relation in children(synset_element, "SynsetRelation"):
-                    target = relation.attrib.get("target")
-                    relation_type = relation.attrib.get("relType")
-                    if not target or not relation_type:
-                        mark_skipped("invalid_synset_relation", "Synset relation is missing a target or relation type.", external_synset_id)
-                        continue
-                    relation_id = "semrel-" + stable_id(
-                        source_id, external_synset_id, relation_type, target)
-                    cursor = connection.execute(
-                        "INSERT OR IGNORE INTO semantic_relations "
-                        "(relation_id,source_synset_id,target_external_id,relation_type,source_id,"
-                        "source_record_id,note,review_status) VALUES (?,?,?,?,?,?,?,?)",
-                        (relation_id, synset_id, target, relation_type, source_id,
-                         external_synset_id, relation.attrib.get("note"), "needs_review"))
-                    if cursor.rowcount:
-                        relation_inserted += 1
-                        record_provenance(
-                            connection, "semantic_relation", relation_id, source_id,
-                            external_synset_id, review_status="needs_review",
-                            modifications="Imported typed WordNet synset relation.")
-
-                example_ordinal = 0
-                for example in children(synset_element, "Example"):
-                    text_value = clean_text(example.text)
-                    if text_value:
-                        example_ordinal += 1
-                        connection.execute(
-                            "INSERT INTO wordnet_pending_synset_examples "
-                            "(stage_key,synset_external_id,ordinal,sentence,language) VALUES (?,?,?,?,?)",
-                            (stage_key, external_synset_id, example_ordinal,
-                             text_value, language_attribute(example, language)))
+                # Do not checkpoint a limited lexical trial: a later invocation may
+                # add senses that refer to synsets earlier in this XML file. Once
+                # all lexical entries are staged, this cursor is safe to resume.
+                if lexical_complete and synset_ordinal % int(commit_every) == 0:
+                    save_import_checkpoint(
+                        connection, IMPORTER_NAME, source_id,
+                        manifest["dataset_version"], "wordnet-synset-records",
+                        input_signature, synset_ordinal, synset_seen,
+                        batch_id=batch_id, state=synset_state_payload(False))
+                    connection.commit()
 
         if lexical_complete and not synset_phase_complete:
             save_import_checkpoint(
                 connection, IMPORTER_NAME, source_id, manifest["dataset_version"],
-                "wordnet-synset-records", input_signature, synset_seen, synset_seen,
+                "wordnet-synset-records", input_signature, synset_ordinal, synset_seen,
                 batch_id=batch_id, state=synset_state_payload(True))
             connection.commit()
             synset_phase_complete = True
@@ -948,7 +966,8 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             "relations_added": relation_inserted,
             "skipped": skipped,
             "status": status,
-            "resumed_from_entry": resume_after_entry
+            "resumed_from_entry": resume_after_entry,
+            "resumed_from_synset": resume_after_synset
         }
     except Exception as exc:
         if connection.in_transaction:
@@ -1012,7 +1031,7 @@ def main(argv=None):
     parser.add_argument("--max-entries", type=int, default=None,
                         help="Optional limit for a small trial import")
     parser.add_argument("--commit-every", type=int, default=500,
-                        help="Commit a durable checkpoint every N lexical entries")
+                        help="Commit a durable checkpoint every N lexical entries and synset records")
     parser.add_argument("--restart", action="store_true",
                         help="Discard saved checkpoints and staging rows, then start over")
     parser.add_argument("--report", default=None,

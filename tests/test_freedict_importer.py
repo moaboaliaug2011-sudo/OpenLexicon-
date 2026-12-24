@@ -233,6 +233,28 @@ class FreeDictImporterTests(unittest.TestCase):
         self.assertEqual(report["metrics"]["translation_language_code"], "ar")
         db.close()
 
+    def test_partial_import_resumes_after_last_committed_tei_entry(self):
+        partial = import_freedict(
+            self.tei, self.database, self.manifest,
+            max_entries=1, commit_every=1)
+        self.assertEqual(partial["entries_processed"], 1)
+        self.assertEqual(partial["source_entry_cursor"], 1)
+
+        resumed = import_freedict(
+            self.tei, self.database, self.manifest, commit_every=1)
+        self.assertEqual(resumed["resumed_from_entry"], 1)
+        self.assertEqual(resumed["entries_processed"], 2)
+        self.assertEqual(resumed["source_entry_cursor"], 3)
+
+        db = sqlite3.connect(self.database)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM entries WHERE source_id='freedict-test-0.6.3'"
+        ).fetchone()[0], 3)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM import_checkpoints"
+        ).fetchone()[0], 0)
+        db.close()
+
     def test_mismatched_header_count_is_rejected(self):
         manifest = os.path.join(self.temp, "wrong-manifest.json")
         with open(self.manifest, "r", encoding="utf-8") as source_handle:

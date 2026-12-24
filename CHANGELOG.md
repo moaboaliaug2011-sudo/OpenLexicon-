@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — v0.4 Open English WordNet adapter
+- Added a two-pass streaming importer for the core Open English WordNet 2026 GWN-LMF XML release.
+- Added source manifest and upstream attribution/license notice, including the Princeton WordNet 3.1 notice.
+- Imported synsets, ILI identifiers, typed synset/sense relations, examples, forms, syntactic behaviours, and available IPA text.
+- Added idempotent import batches, limited trial imports, and later resolution of relation targets.
+- Exposed WordNet concepts and relations through the local API and dictionary interface.
+- Added miniature XML/gzip fixtures and tests for import, repeat runs, and partial-to-full completion.
+
 ## Unreleased — v0.3 multi-source data foundation
 - Added a versioned SQLite migration that preserves existing dictionary records.
 - Added multiple source links per entry and item-level provenance/license overrides.
@@ -8,7 +16,7 @@
 - Added import-batch tracking and schema migration records.
 - Updated entry identity to distinguish homographs by part of speech.
 - Added migration preservation, idempotency, and morphology API tests.
-- The demo import command now migrates its rebuilt database to schema v3.
+- The demo import command now migrates its rebuilt database to schema v4, including the WordNet detail tables.
 
 ## Unreleased — Open lexical data research
 - Added an Arabic research report comparing dictionary benchmarks and open lexical data sources.

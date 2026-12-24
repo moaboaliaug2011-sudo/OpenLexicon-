@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS bilingual_examples (
     source_id TEXT NOT NULL REFERENCES sources(source_id),
     english_sentence_id TEXT NOT NULL,
     arabic_sentence_id TEXT NOT NULL,
+    english_url TEXT NOT NULL,
+    arabic_url TEXT NOT NULL,
     english_text TEXT NOT NULL,
     arabic_text TEXT NOT NULL,
     english_author TEXT NOT NULL,

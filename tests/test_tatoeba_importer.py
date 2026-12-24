@@ -148,8 +148,8 @@ class TatoebaImporterTests(unittest.TestCase):
                 "2025-01-02", "2025-02-02"
             ])
         ]) + "\n"
-        write_archive(sentences_archive, "sentences_detailed.csv", sentences_text)
-        write_archive(links_archive, "links.csv", "\t".join(["101", "102"]) + "\n")
+        write_archive(sentences_archive, "archive/sentences_detailed.csv", sentences_text)
+        write_archive(links_archive, "archive/links.csv", "\t".join(["101", "102"]) + "\n")
 
         result = import_tatoeba(
             sentences_archive, links_archive, self.database, self.tatoeba_manifest)
@@ -162,7 +162,7 @@ class TatoebaImporterTests(unittest.TestCase):
         self.assertEqual(pair["arabic_text"], "أنا أجري كل صباح.")
         self.assertEqual(pair["english_author"], "runner_en")
         self.assertEqual(pair["arabic_author"], "runner_ar")
-        self.assertFalse(os.path.exists(os.path.join(self.temp, "sentences_detailed.csv")))
+        self.assertFalse(os.path.exists(os.path.join(self.temp, "archive", "sentences_detailed.csv")))
 
     def tearDown(self):
         shutil.rmtree(self.temp)

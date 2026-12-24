@@ -261,15 +261,17 @@ def import_tatoeba(sentences_path, links_path, database_path=DEFAULT_DATABASE,
 
                 pair_id = "tatoeba-pair-" + stable_id(
                     source_id, english[0], arabic[0])
+                english_url = "https://tatoeba.org/en/sentences/show/" + english[0]
+                arabic_url = "https://tatoeba.org/en/sentences/show/" + arabic[0]
                 cursor = connection.execute(
                     "INSERT OR IGNORE INTO bilingual_examples "
                     "(example_pair_id,source_id,english_sentence_id,arabic_sentence_id,"
-                    "english_text,arabic_text,english_author,arabic_author,"
+                    "english_url,arabic_url,english_text,arabic_text,english_author,arabic_author,"
                     "english_added_at,english_modified_at,arabic_added_at,arabic_modified_at,"
-                    "review_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (pair_id, source_id, english[0], arabic[0], english[1], arabic[1],
-                     english[2], arabic[2], english[3], english[4], arabic[3], arabic[4],
-                     "needs_review"))
+                    "review_status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (pair_id, source_id, english[0], arabic[0], english_url, arabic_url,
+                     english[1], arabic[1], english[2], arabic[2],
+                     english[3], english[4], arabic[3], arabic[4], "needs_review"))
                 if cursor.rowcount:
                     pairs_inserted += 1
                     for term in tokenize(english[1]):

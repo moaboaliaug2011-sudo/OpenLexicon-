@@ -14,6 +14,7 @@ import json
 import os
 import sqlite3
 import sys
+import uuid
 from urllib.parse import quote
 
 try:
@@ -503,8 +504,7 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
         ensure_source(connection, manifest)
         source_id = manifest["source_id"]
         started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
-        batch_id = "batch-" + stable_id(
-            source_id, os.path.basename(input_path), IMPORTER_VERSION)
+        batch_id = "batch-" + uuid.uuid4().hex
         connection.execute(
             "INSERT OR IGNORE INTO import_batches "
             "(batch_id,source_id,dataset_version,importer_name,importer_version,"

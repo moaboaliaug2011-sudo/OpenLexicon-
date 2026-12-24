@@ -97,6 +97,16 @@ class TatoebaImporterTests(unittest.TestCase):
             "WHERE language_code='ar' AND term='أجري'").fetchone()[0], 1)
         self.assertEqual(db.execute(
             "SELECT COUNT(*) FROM bilingual_examples").fetchone()[0], 2)
+        stored = db.execute(
+            "SELECT r.report_json FROM import_batch_reports r "
+            "JOIN import_batches b ON b.batch_id=r.batch_id "
+            "WHERE b.source_id='tatoeba-en-ar-2026-12-19' "
+            "ORDER BY b.started_at DESC LIMIT 1").fetchone()
+        self.assertIsNotNone(stored)
+        report = json.loads(stored[0])
+        self.assertEqual(report["report_version"], 1)
+        self.assertEqual(report["batch"]["status"], "completed")
+        self.assertEqual(report["counts"]["records_duplicate"], 3)
         db.close()
 
         direct = get_entry_by_id(self.database, entry["entry_id"])

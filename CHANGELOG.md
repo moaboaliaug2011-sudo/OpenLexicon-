@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — Open lexical data research
+- Added an Arabic research report comparing dictionary benchmarks and open lexical data sources.
+- Recorded source sizes, formats, licenses, attribution requirements, and quality limitations for Kaikki/Wiktionary, Open English WordNet, Arabic WordNet, FreeDict, Tatoeba, Wikidata Lexemes, and Open Multilingual Wordnet.
+- Reordered the data roadmap around a multi-source schema, item-level provenance, and staged adapters.
+- Documented that the current demo importer is not yet suitable for safe multi-dataset incremental imports.
+
 ## Unreleased — Platform compatibility
 - Expanded GitHub Actions coverage to Windows and Ubuntu.
 - Added Python 3.13, 3.14, and 3.15 to the tested compatibility matrix while retaining Python 3.8 and 3.11.

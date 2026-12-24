@@ -427,8 +427,6 @@ def main(argv=None):
     print("  source headword count: {0}".format(result["header"].get("expected_entries", "unknown")))
     print("  headword language: {0}".format(result.get("headword_language_code", "unknown")))
     print("  translation language: {0}".format(result.get("translation_language_code", "unknown")))
-    print("  headword language: {0}".format(result.get("headword_language_code", "unknown")))
-    print("  translation language: {0}".format(result.get("translation_language_code", "unknown")))
     return 0
 
 

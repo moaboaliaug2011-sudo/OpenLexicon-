@@ -117,8 +117,13 @@ def entry_payload(connection, entry_id):
             "WHERE sr.source_sense_id = ? ORDER BY sr.relation_type, sr.target_external_id",
             (sid,)).fetchall()
         source = connection.execute(
-            "SELECT name, license_id, license_status, source_url FROM sources WHERE source_id = ?",
-            (sense["source_id"],)).fetchone()
+            "SELECT s.name, s.license_id, s.license_status, s.source_url, "
+            "COALESCE(rp.review_status, 'unknown') AS content_review_status, "
+            "rp.attribution_text, rp.modifications "
+            "FROM sources s LEFT JOIN record_provenance rp "
+            "ON rp.source_id=s.source_id AND rp.record_type='sense' AND rp.record_id=? "
+            "WHERE s.source_id=?",
+            (sid, sense["source_id"])).fetchone()
 
         result_senses.append({
             "sense_id": sid,

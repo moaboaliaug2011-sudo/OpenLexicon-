@@ -14,7 +14,7 @@ The source comparison, current data-size figures, licensing notes, import priori
 | Open English WordNet 2026 | English senses, synsets, semantic relations, forms, examples | CC BY 4.0 plus the Princeton WordNet 3.1 notice; attribute both upstream projects and retain the full WNDB_License notice | Streaming adapter implemented; full dataset is downloaded separately and not committed |
 | Arabic WordNet 4.1 | Arabic lexical entries and aligned concepts | Dataset states CC BY 4.0; author page also shows a TDM reservation; AI-assisted translation methodology | Hold pending clarification of automated-processing rights and quality review |
 | FreeDict EN–AR / AR–EN | Direct bilingual mappings | Each dictionary has its own license in its TEI header; FreeDict says most dictionaries are GPL | Hold until exact archive headers and upstream source are checked |
-| Tatoeba | Bilingual examples | Text is generally CC BY 2.0 FR; a separate CC0 subset exists; audio licenses vary by contributor | Import only with per-sentence attribution/license metadata; audio separately |
+| Tatoeba | Bilingual examples | The standard text export is CC BY 2.0 FR; a separate CC0 subset exists; audio licenses vary by contributor | Text-only adapter implemented for the reviewed CC BY 2.0 FR export. It preserves both sentence IDs, URLs, contributor usernames, and pair-level attribution; CC0 and audio are not imported by this adapter |
 | Wikidata Lexemes | Lemmas, senses, forms, grammatical features | Structured data is CC0 | Supplementary morphology source |
 | Open Multilingual Wordnet | Multilingual concept links | Component licenses vary | Inspect each component separately |
 | U-Dictionary, Collins, Cambridge, Oxford, Longman, Merriam-Webster | Product benchmarking only | Proprietary / API-specific terms | No copying, scraping, or redistribution without explicit permission |
@@ -26,6 +26,7 @@ The source comparison, current data-size figures, licensing notes, import priori
 3. Preserve the exact license, attribution text, and modifications for each dataset.
 4. When rights differ by item (for example, Tatoeba audio or text records), preserve item-level rights and attribution. A dataset-level license alone is not sufficient.
 5. Do not merge two records solely because their spelling matches. Keep homographs, parts of speech, and sense boundaries separate.
+6. A translated sentence pair is not proof that the sentence illustrates a particular lexical sense. Keep general sentence pairs separate unless a reliable sense link exists or a reviewer approves it.
 6. Do not attach an example, synonym, or translation to a sense unless the source provides a reliable relation or the link has been reviewed.
 7. Do not import data from proprietary dictionaries or APIs unless explicit permission and the applicable terms permit the intended use.
 8. Do not put large upstream datasets into the application-code repository. Prefer versioned data packs with their own manifests and license notices.

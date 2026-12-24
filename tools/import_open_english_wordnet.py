@@ -66,6 +66,17 @@ def local_name(tag):
     return tag
 
 
+def get_attribute(element, name, default=None):
+    for key, value in element.attrib.items():
+        if local_name(key) == name:
+            return value
+    return default
+
+
+def language_attribute(element, fallback):
+    return get_attribute(element, "language", None) or get_attribute(element, "lang", None) or fallback
+
+
 def clean_text(value):
     return " ".join((value or "").split())
 
@@ -88,7 +99,7 @@ def get_lexicon_metadata(path):
 
 
 def iter_lmf_elements(path, wanted_name):
-    """Yield completed LexicalEntry/Synset elements, clearing them after use."""
+    """Yield one direct Lexicon child at a time and discard every other child."""
     with open_xml(path) as handle:
         stack = []
         for event, element in ET.iterparse(handle, events=("start", "end")):
@@ -96,14 +107,18 @@ def iter_lmf_elements(path, wanted_name):
                 stack.append(element)
                 continue
 
-            if local_name(element.tag) == wanted_name:
-                parent = stack[-2] if len(stack) > 1 else None
-                yield element
-                if parent is not None:
-                    try:
-                        parent.remove(element)
-                    except ValueError:
-                        pass
+            # In GWN-LMF, LexicalEntry and Synset are direct children of Lexicon.
+            # Remove non-target siblings too, otherwise the unused half of the file
+            # would accumulate in memory during the opposite streaming pass.
+            parent = stack[-2] if len(stack) > 1 else None
+            is_lexicon_child = parent is not None and local_name(parent.tag) == "Lexicon"
+            if is_lexicon_child:
+                if local_name(element.tag) == wanted_name:
+                    yield element
+                try:
+                    parent.remove(element)
+                except ValueError:
+                    pass
                 element.clear()
 
             if stack:
@@ -339,10 +354,18 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
     source_license = (metadata.get("license") or "").lower()
     if "creativecommons.org/licenses/by/4.0" not in source_license and "cc-by-4.0" not in source_license:
         raise ValueError("The XML Lexicon license does not match the reviewed CC BY 4.0 manifest.")
-    if metadata.get("version") and metadata["version"] != str(manifest["dataset_version"]):
+    xml_version = metadata.get("version")
+    if xml_version != str(manifest["dataset_version"]):
         raise ValueError(
             "XML version {0} does not match manifest version {1}.".format(
-                metadata["version"], manifest["dataset_version"]))
+                xml_version or "(missing)", manifest["dataset_version"]))
+    edition_label = " ".join([
+        metadata.get("id", ""),
+        metadata.get("label", "")
+    ]).casefold()
+    if "plus" in edition_label or "namenet" in edition_label:
+        raise ValueError(
+            "This manifest is for the core 2026 edition. The Plus/Namenet data require a separate manifest.")
 
     retrieved_at = manifest.get("retrieved_at") or datetime.datetime.now(
         datetime.timezone.utc).replace(microsecond=0).isoformat()
@@ -480,7 +503,7 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                             "INSERT INTO wn_pending_examples "
                             "(owner_type,owner_external_id,ordinal,sentence,language) VALUES (?,?,?,?,?)",
                             ("sense", external_sense_id, example_ordinal,
-                             text_value, example.attrib.get("language", language)))
+                             text_value, language_attribute(example, language)))
 
                 if subcat:
                     for behaviour_id in subcat.split():
@@ -504,7 +527,7 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             definitions = children(synset_element, "Definition")
             definition = ""
             for item in definitions:
-                item_language = (item.attrib.get("language") or language).lower()
+                item_language = language_attribute(item, language).lower()
                 value = clean_text(item.text or item.attrib.get("gloss") or "")
                 if value and (item_language == language or item_language.startswith(language + "-")):
                     definition = value
@@ -515,11 +538,15 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                 skipped += 1
                 continue
 
+            subject_element = child(synset_element, "subject")
+            lexfile = clean_text(subject_element.text) if subject_element is not None else ""
+            if not lexfile:
+                lexfile = synset_element.attrib.get("lexfile")
             synset_id, was_created = add_synset(
                 connection, source_id, external_synset_id, language,
                 pos_name(synset_element.attrib.get("partOfSpeech", "u")),
                 definition, synset_element.attrib.get("ili"),
-                synset_element.attrib.get("lexfile"), manifest.get("source_url"))
+                lexfile, manifest.get("source_url"))
             synset_seen += 1
             if was_created:
                 synset_created += 1
@@ -554,7 +581,7 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                         "INSERT INTO wn_pending_synset_examples "
                         "(synset_external_id,ordinal,sentence,language) VALUES (?,?,?,?)",
                         (external_synset_id, example_ordinal,
-                         text_value, example.attrib.get("language", language)))
+                         text_value, language_attribute(example, language)))
 
         # Materialize source-specific senses after definitions have been read.
         next_sense_numbers = {}

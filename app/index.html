@@ -287,10 +287,13 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
           '<div class="example-en">' + escapeHtml(item.english_text) + '</div>' +
           '<div class="example-ar">' + escapeHtml(item.arabic_text) + '</div>' +
           '<div class="source-note">الإسناد: <a href="' + escapeHtml(item.english_url) +
-          '" target="_blank" rel="noopener noreferrer">الجملة الإنجليزية · @' +
+          '" target="_blank" rel="noopener noreferrer">الجملة الإنجليزية · المساهم @' +
           escapeHtml(item.english_author) + '</a> · <a href="' + escapeHtml(item.arabic_url) +
-          '" target="_blank" rel="noopener noreferrer">الجملة العربية · @' +
+          '" target="_blank" rel="noopener noreferrer">الجملة العربية · المساهم @' +
           escapeHtml(item.arabic_author) + '</a> · ' + escapeHtml(item.source_name) +
+          ' · <a href="' + escapeHtml(item.license_url) +
+          '" target="_blank" rel="noopener noreferrer">ترخيص CC BY 2.0 FR</a>' +
+          ' · فهرسة كلمات البحث فقط، دون تغيير نص الجمل' +
           ' · ' + escapeHtml(reviewLabel) + '</div></div>';
       }).join("") : '';
     return '<article class="entry"><div class="entryhead"><div class="wordwrap">' +

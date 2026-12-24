@@ -3,6 +3,7 @@
 ## Unreleased
 - Added schema migration 010 with durable staging tables for multi-phase WordNet and Tatoeba imports.
 - Added WordNet lexical-entry checkpoints after complete entry batches, plus per-synset source-record checkpoints after the lexical phase is complete. Both phases resume from their last committed cursor after interruption.
+- Added bounded, keyset-based WordNet sense-materialization checkpoints. Interrupted materialization resumes after the last committed `(entry_id, ordinal, external_sense_id)` tuple.
 - Added independent Tatoeba sentence-file and links-file checkpoints, preserving staged sentences between partial runs.
 - Added `--commit-every` and `--restart` controls to the WordNet and Tatoeba importers; WordNet now uses the interval for both lexical entries and synset records.
 - Extended database validation and tests for schema v10 and durable multi-source staging.

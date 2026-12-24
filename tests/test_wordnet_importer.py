@@ -269,6 +269,72 @@ class OpenEnglishWordNetImporterTests(unittest.TestCase):
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
         db.close()
 
+    def test_sense_materialization_resumes_from_stable_keyset_cursor(self):
+        db = sqlite3.connect(self.database)
+        db.execute("""
+            CREATE TRIGGER stop_wordnet_materialization
+            BEFORE INSERT ON senses
+            WHEN NEW.source_id='open-english-wordnet-2026-test'
+             AND (SELECT COUNT(*) FROM senses
+                  WHERE source_id='open-english-wordnet-2026-test') >= 1
+            BEGIN
+                SELECT RAISE(ABORT, 'simulated WordNet materialization interruption');
+            END
+        """)
+        db.commit()
+        db.close()
+
+        with self.assertRaisesRegex(
+                sqlite3.IntegrityError, "simulated WordNet materialization interruption"):
+            import_wordnet_lmf(
+                self.input_xml, self.database, self.manifest_path,
+                commit_every=1)
+
+        db = sqlite3.connect(self.database)
+        checkpoint = db.execute(
+            "SELECT cursor_value,records_committed,state_json FROM import_checkpoints "
+            "WHERE importer_name='openlexicon-oewn-lmf' "
+            "AND phase='wordnet-sense-materialization'"
+        ).fetchone()
+        self.assertIsNotNone(checkpoint)
+        self.assertEqual(checkpoint[1], 1)
+        cursor = json.loads(checkpoint[0])
+        self.assertEqual(len(cursor), 3)
+        state = json.loads(checkpoint[2])
+        self.assertFalse(state["complete"])
+        self.assertEqual(state["sense_inserted"], 1)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM senses WHERE source_id='open-english-wordnet-2026-test'"
+        ).fetchone()[0], 1)
+        db.execute("DROP TRIGGER stop_wordnet_materialization")
+        db.commit()
+        db.close()
+
+        resumed = import_wordnet_lmf(
+            self.input_xml, self.database, self.manifest_path,
+            commit_every=1)
+        self.assertEqual(resumed["status"], "completed")
+        self.assertEqual(resumed["resumed_from_sense"], 1)
+        self.assertEqual(resumed["senses_added"], 4)
+        self.assertEqual(resumed["examples_added"], 3)
+
+        db = sqlite3.connect(self.database)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM senses WHERE source_id='open-english-wordnet-2026-test'"
+        ).fetchone()[0], 4)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM examples WHERE source_id='open-english-wordnet-2026-test'"
+        ).fetchone()[0], 3)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM import_checkpoints "
+            "WHERE importer_name='openlexicon-oewn-lmf'"
+        ).fetchone()[0], 0)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM wordnet_pending_senses"
+        ).fetchone()[0], 0)
+        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+        db.close()
+
     def test_partial_then_full_import_resolves_external_relation_targets(self):
         partial = import_wordnet_lmf(
             self.input_xml, self.database, self.manifest_path, max_entries=1)

@@ -394,6 +394,8 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
     lexical_checkpoint = None
     synset_checkpoint = None
     resume_after_synset = 0
+    resume_after_sense = 0
+    materialized_sense_records = 0
     started_at = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
     entry_seen = 0
     entry_created = 0
@@ -447,6 +449,17 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             "issue_samples": issue_samples[:50]
         }
 
+    def sense_materialization_state_payload(complete, processed_records):
+        return {
+            "complete": bool(complete),
+            "processed_records": int(processed_records),
+            "sense_inserted": sense_inserted,
+            "example_inserted": example_inserted,
+            "skipped": skipped,
+            "skipped_by_reason": skipped_by_reason,
+            "issue_samples": issue_samples[:50]
+        }
+
     try:
         connection.execute("BEGIN IMMEDIATE")
         ensure_source(connection, manifest)
@@ -481,6 +494,9 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             clear_import_checkpoint(
                 connection, IMPORTER_NAME, source_id,
                 manifest["dataset_version"], "wordnet-synset-records")
+            clear_import_checkpoint(
+                connection, IMPORTER_NAME, source_id,
+                manifest["dataset_version"], "wordnet-sense-materialization")
             synset_checkpoint = None
             synset_phase_complete = False
         if synset_checkpoint and lexical_complete:
@@ -729,91 +745,188 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             connection.commit()
             synset_phase_complete = True
 
-        # Materialize source-specific senses after definitions have been read.
-        next_sense_numbers = {}
-        pending_rows = connection.execute(
-            "SELECT external_sense_id,entry_id,synset_external_id,ordinal,subcat "
-            "FROM wordnet_pending_senses WHERE stage_key=? ORDER BY entry_id,ordinal",
-            (stage_key,))
-        for pending in pending_rows:
-            external_sense_id = pending["external_sense_id"]
-            entry_id = pending["entry_id"]
-            synset_external_id = pending["synset_external_id"]
-            sense_id = "sense-" + stable_id(source_id, external_sense_id)
-            existing = connection.execute(
-                "SELECT sense_id FROM senses WHERE sense_id=?", (sense_id,)).fetchone()
-            if existing:
-                continue
+        # Materialize source-specific senses. The stable keyset cursor is
+        # checkpointed in batches only after both upstream passes are complete.
+        materialization_checkpoint = load_import_checkpoint(
+            connection, IMPORTER_NAME, source_id, manifest["dataset_version"],
+            "wordnet-sense-materialization", input_signature, restart=restart)
+        materialization_allowed = bool(lexical_complete and synset_phase_complete)
+        if materialization_checkpoint and not materialization_allowed:
+            clear_import_checkpoint(
+                connection, IMPORTER_NAME, source_id,
+                manifest["dataset_version"], "wordnet-sense-materialization")
+            materialization_checkpoint = None
 
-            synset_id = "synset-" + stable_id(source_id, synset_external_id)
-            synset = connection.execute(
-                "SELECT definition,part_of_speech FROM synsets WHERE synset_id=?",
-                (synset_id,)).fetchone()
-            if not synset or not synset["definition"]:
-                mark_skipped("unresolved_sense_synset", "Sense references a synset that was not imported or has no definition.", synset_external_id)
-                continue
+        materialization_state = (
+            materialization_checkpoint.get("state", {})
+            if materialization_checkpoint else {}
+        )
+        sense_materialization_complete = bool(
+            materialization_allowed and materialization_checkpoint and
+            materialization_state.get("complete")
+        )
+        sense_cursor = None
+        if materialization_checkpoint and materialization_allowed:
+            resume_after_sense = int(materialization_checkpoint["records_committed"])
+            materialized_sense_records = resume_after_sense
+            sense_inserted = int(materialization_state.get("sense_inserted", sense_inserted))
+            example_inserted = int(materialization_state.get("example_inserted", example_inserted))
+            skipped = int(materialization_state.get("skipped", skipped))
+            skipped_by_reason = dict(
+                materialization_state.get("skipped_by_reason", skipped_by_reason))
+            issue_samples = list(
+                materialization_state.get("issue_samples", issue_samples))[:50]
+            if not sense_materialization_complete:
+                try:
+                    decoded_cursor = json.loads(materialization_checkpoint["cursor_value"])
+                    if (not isinstance(decoded_cursor, list) or len(decoded_cursor) != 3 or
+                            not isinstance(decoded_cursor[0], str) or
+                            not isinstance(decoded_cursor[2], str)):
+                        raise ValueError("invalid keyset cursor shape")
+                    sense_cursor = (
+                        decoded_cursor[0], int(decoded_cursor[1]), decoded_cursor[2])
+                except (TypeError, ValueError):
+                    raise ValueError(
+                        "The stored WordNet sense-materialization cursor is invalid.")
 
-            if entry_id not in next_sense_numbers:
-                current_max = connection.execute(
-                    "SELECT COALESCE(MAX(sense_number),0) FROM senses WHERE entry_id=?",
-                    (entry_id,)).fetchone()[0]
-                next_sense_numbers[entry_id] = current_max + 1
-            sense_number = next_sense_numbers[entry_id]
-            next_sense_numbers[entry_id] += 1
-            entry_pos = connection.execute(
-                "SELECT part_of_speech FROM entries WHERE entry_id=?", (entry_id,)).fetchone()[0]
-            connection.execute(
-                "INSERT INTO senses "
-                "(sense_id,entry_id,sense_number,part_of_speech,definition,definition_language,"
-                "nuance_note,source_id) VALUES (?,?,?,?,?,?,?,?)",
-                (sense_id, entry_id, sense_number, entry_pos,
-                 synset["definition"], language,
-                 "Open English WordNet sense: " + external_sense_id,
-                 source_id))
-            connection.execute(
-                "INSERT OR IGNORE INTO sense_synsets "
-                "(sense_id,synset_id,source_id,confidence,review_status) VALUES (?,?,?,?,?)",
-                (sense_id, synset_id, source_id, 1.0, "needs_review"))
-            record_provenance(
-                connection, "sense", sense_id, source_id, external_sense_id,
-                review_status="needs_review",
-                modifications="Definition inherited from the referenced WordNet synset.")
-            sense_inserted += 1
+        current_entry_id = None
+        next_sense_number = None
+        if not sense_materialization_complete:
+            while True:
+                if sense_cursor is None:
+                    pending_batch = connection.execute(
+                        "SELECT external_sense_id,entry_id,synset_external_id,ordinal,subcat "
+                        "FROM wordnet_pending_senses WHERE stage_key=? "
+                        "ORDER BY entry_id,ordinal,external_sense_id LIMIT ?",
+                        (stage_key, int(commit_every))).fetchall()
+                else:
+                    pending_batch = connection.execute(
+                        "SELECT external_sense_id,entry_id,synset_external_id,ordinal,subcat "
+                        "FROM wordnet_pending_senses WHERE stage_key=? AND ("
+                        "entry_id>? OR (entry_id=? AND ordinal>?) OR "
+                        "(entry_id=? AND ordinal=? AND external_sense_id>?)) "
+                        "ORDER BY entry_id,ordinal,external_sense_id LIMIT ?",
+                        (stage_key, sense_cursor[0], sense_cursor[0], sense_cursor[1],
+                         sense_cursor[0], sense_cursor[1], sense_cursor[2],
+                         int(commit_every))).fetchall()
+                if not pending_batch:
+                    break
 
-            sense_examples = connection.execute(
-                "SELECT ordinal,sentence,language FROM wordnet_pending_examples "
-                "WHERE stage_key=? AND owner_type='sense' AND owner_external_id=? ORDER BY ordinal",
-                (stage_key, external_sense_id)).fetchall()
-            for example in sense_examples:
-                if add_example(
-                        connection, source_id, sense_id,
-                        external_sense_id + "#example-" + str(example["ordinal"]),
-                        example["sentence"], example["language"], example["ordinal"]):
-                    example_inserted += 1
+                for pending in pending_batch:
+                    external_sense_id = pending["external_sense_id"]
+                    entry_id = pending["entry_id"]
+                    synset_external_id = pending["synset_external_id"]
+                    materialized_sense_records += 1
 
-            # Synset-level examples are shared by every lexical sense in the concept.
-            shared_examples = connection.execute(
-                "SELECT ordinal,sentence,language FROM wordnet_pending_synset_examples "
-                "WHERE stage_key=? AND synset_external_id=? ORDER BY ordinal",
-                (stage_key, synset_external_id)).fetchall()
-            for example in shared_examples:
-                if add_example(
-                        connection, source_id, sense_id,
-                        synset_external_id + "#example-" + str(example["ordinal"]),
-                        example["sentence"], example["language"],
-                        100000 + example["ordinal"]):
-                    example_inserted += 1
+                    if entry_id != current_entry_id:
+                        current_entry_id = entry_id
+                        current_max = connection.execute(
+                            "SELECT COALESCE(MAX(sense_number),0) FROM senses WHERE entry_id=?",
+                            (entry_id,)).fetchone()[0]
+                        next_sense_number = current_max + 1
 
-            for behaviour_id in (pending["subcat"] or "").split():
-                behaviour = connection.execute(
-                    "SELECT behaviour_id FROM syntactic_behaviours "
-                    "WHERE source_id=? AND external_id=?",
-                    (source_id, behaviour_id)).fetchone()
-                if behaviour:
+                    sense_id = "sense-" + stable_id(source_id, external_sense_id)
+                    existing = connection.execute(
+                        "SELECT sense_id FROM senses WHERE sense_id=?", (sense_id,)).fetchone()
+                    if existing:
+                        continue
+
+                    synset_id = "synset-" + stable_id(source_id, synset_external_id)
+                    synset = connection.execute(
+                        "SELECT definition,part_of_speech FROM synsets WHERE synset_id=?",
+                        (synset_id,)).fetchone()
+                    if not synset or not synset["definition"]:
+                        mark_skipped(
+                            "unresolved_sense_synset",
+                            "Sense references a synset that was not imported or has no definition.",
+                            synset_external_id)
+                        continue
+
+                    entry_pos = connection.execute(
+                        "SELECT part_of_speech FROM entries WHERE entry_id=?",
+                        (entry_id,)).fetchone()[0]
                     connection.execute(
-                        "INSERT OR IGNORE INTO sense_syntactic_behaviours "
-                        "(sense_id,behaviour_id,source_id) VALUES (?,?,?)",
-                        (sense_id, behaviour["behaviour_id"], source_id))
+                        "INSERT INTO senses "
+                        "(sense_id,entry_id,sense_number,part_of_speech,definition,definition_language,"
+                        "nuance_note,source_id) VALUES (?,?,?,?,?,?,?,?)",
+                        (sense_id, entry_id, next_sense_number, entry_pos,
+                         synset["definition"], language,
+                         "Open English WordNet sense: " + external_sense_id,
+                         source_id))
+                    next_sense_number += 1
+                    connection.execute(
+                        "INSERT OR IGNORE INTO sense_synsets "
+                        "(sense_id,synset_id,source_id,confidence,review_status) VALUES (?,?,?,?,?)",
+                        (sense_id, synset_id, source_id, 1.0, "needs_review"))
+                    record_provenance(
+                        connection, "sense", sense_id, source_id, external_sense_id,
+                        review_status="needs_review",
+                        modifications="Definition inherited from the referenced WordNet synset.")
+                    sense_inserted += 1
+
+                    sense_examples = connection.execute(
+                        "SELECT ordinal,sentence,language FROM wordnet_pending_examples "
+                        "WHERE stage_key=? AND owner_type='sense' AND owner_external_id=? ORDER BY ordinal",
+                        (stage_key, external_sense_id)).fetchall()
+                    for example in sense_examples:
+                        if add_example(
+                                connection, source_id, sense_id,
+                                external_sense_id + "#example-" + str(example["ordinal"]),
+                                example["sentence"], example["language"], example["ordinal"]):
+                            example_inserted += 1
+
+                    # Synset-level examples are shared by every lexical sense in the concept.
+                    shared_examples = connection.execute(
+                        "SELECT ordinal,sentence,language FROM wordnet_pending_synset_examples "
+                        "WHERE stage_key=? AND synset_external_id=? ORDER BY ordinal",
+                        (stage_key, synset_external_id)).fetchall()
+                    for example in shared_examples:
+                        if add_example(
+                                connection, source_id, sense_id,
+                                synset_external_id + "#example-" + str(example["ordinal"]),
+                                example["sentence"], example["language"],
+                                100000 + example["ordinal"]):
+                            example_inserted += 1
+
+                    for behaviour_id in (pending["subcat"] or "").split():
+                        behaviour = connection.execute(
+                            "SELECT behaviour_id FROM syntactic_behaviours "
+                            "WHERE source_id=? AND external_id=?",
+                            (source_id, behaviour_id)).fetchone()
+                        if behaviour:
+                            connection.execute(
+                                "INSERT OR IGNORE INTO sense_syntactic_behaviours "
+                                "(sense_id,behaviour_id,source_id) VALUES (?,?,?)",
+                                (sense_id, behaviour["behaviour_id"], source_id))
+
+                last_pending = pending_batch[-1]
+                sense_cursor = (
+                    last_pending["entry_id"], int(last_pending["ordinal"]),
+                    last_pending["external_sense_id"])
+                if materialization_allowed:
+                    cursor_value = json.dumps(
+                        list(sense_cursor), ensure_ascii=False, separators=(",", ":"))
+                    save_import_checkpoint(
+                        connection, IMPORTER_NAME, source_id,
+                        manifest["dataset_version"], "wordnet-sense-materialization",
+                        input_signature, cursor_value, materialized_sense_records,
+                        batch_id=batch_id,
+                        state=sense_materialization_state_payload(
+                            False, materialized_sense_records))
+                    connection.commit()
+
+        if materialization_allowed and not sense_materialization_complete:
+            cursor_value = json.dumps(
+                list(sense_cursor) if sense_cursor is not None else [],
+                ensure_ascii=False, separators=(",", ":"))
+            save_import_checkpoint(
+                connection, IMPORTER_NAME, source_id, manifest["dataset_version"],
+                "wordnet-sense-materialization", input_signature,
+                cursor_value, materialized_sense_records, batch_id=batch_id,
+                state=sense_materialization_state_payload(
+                    True, materialized_sense_records))
+            connection.commit()
+            sense_materialization_complete = True
 
         # Resolve sense-level relations when both endpoints were imported.
         pending_relations = connection.execute(
@@ -965,7 +1078,8 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
             "skipped": skipped,
             "status": status,
             "resumed_from_entry": resume_after_entry,
-            "resumed_from_synset": resume_after_synset
+            "resumed_from_synset": resume_after_synset,
+            "resumed_from_sense": resume_after_sense
         }
     except Exception as exc:
         if connection.in_transaction:
@@ -1029,7 +1143,7 @@ def main(argv=None):
     parser.add_argument("--max-entries", type=int, default=None,
                         help="Optional limit for a small trial import")
     parser.add_argument("--commit-every", type=int, default=500,
-                        help="Commit a durable checkpoint every N lexical entries and synset records")
+                        help="Commit a durable checkpoint every N lexical entries, synset records, and materialized senses")
     parser.add_argument("--restart", action="store_true",
                         help="Discard saved checkpoints and staging rows, then start over")
     parser.add_argument("--report", default=None,

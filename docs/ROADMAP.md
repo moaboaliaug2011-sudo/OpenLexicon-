@@ -44,7 +44,8 @@
 - [x] Add typed sense-level relations and syntactic behaviour links
 - [x] Preserve unresolved external relation IDs for later resolution
 - [x] Add append/upsert import batches for the first external dataset
-- [ ] Add a full canonical JSON schema and validation rules
+- [x] Add a versioned canonical JSON schema and standard-library validation rules
+- [x] Add a read-only SQLite schema, integrity, foreign-key, provenance, and lexical-content validator to CI
 - [ ] Add cross-source duplicate/conflict scoring and review reports
 
 ## v0.4 — First approved dataset adapter

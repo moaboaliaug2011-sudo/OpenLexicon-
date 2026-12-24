@@ -1,0 +1,88 @@
+import json
+import os
+import shutil
+import sqlite3
+import tempfile
+import unittest
+
+from tools.import_to_sqlite import import_dataset
+from tools.migrate_v03 import migrate_database
+
+
+class MigrationV03Tests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.mkdtemp(prefix="openlex-migration-test-")
+        root = os.path.dirname(os.path.dirname(__file__))
+        self.database = os.path.join(self.temp, "legacy.sqlite")
+        self.schema = os.path.join(root, "schema", "schema.sql")
+        self.migration = os.path.join(root, "schema", "migrations", "003_multi_source.sql")
+        entries_path = os.path.join(self.temp, "entries.json")
+        manifest_path = os.path.join(self.temp, "manifest.json")
+        entries = [{
+            "word": "run", "part_of_speech": "verb",
+            "senses": [{
+                "definition": "To move quickly on foot.",
+                "arabic": ["يجري"],
+                "examples": [{"en": "I run.", "ar": "أنا أجري."}]
+            }]
+        }]
+        manifest = {
+            "source_id": "legacy-demo", "name": "Legacy demo",
+            "license_id": "PENDING_REVIEW", "license_status": "pending_review"
+        }
+        with open(entries_path, "w", encoding="utf-8") as handle:
+            json.dump(entries, handle, ensure_ascii=False)
+        with open(manifest_path, "w", encoding="utf-8") as handle:
+            json.dump(manifest, handle, ensure_ascii=False)
+        import_dataset(entries_path, manifest_path, self.schema, self.database)
+
+    def test_migration_preserves_old_content_and_backfills_provenance(self):
+        result = migrate_database(self.database, self.migration)
+        self.assertTrue(result["changed"])
+        db = sqlite3.connect(self.database)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM entries").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM senses").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM translations").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM examples").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM entry_sources").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM forms WHERE form_type='lemma'").fetchone()[0], 1)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM record_provenance WHERE record_type='example'").fetchone()[0], 1)
+        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+        db.close()
+
+    def test_migration_is_idempotent(self):
+        first = migrate_database(self.database, self.migration)
+        second = migrate_database(self.database, self.migration)
+        self.assertTrue(first["changed"])
+        self.assertFalse(second["changed"])
+        db = sqlite3.connect(self.database)
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM forms").fetchone()[0], 1)
+        db.close()
+
+    def test_multiple_parts_of_speech_can_share_a_headword(self):
+        migrate_database(self.database, self.migration)
+        db = sqlite3.connect(self.database)
+        db.execute(
+            "INSERT INTO sources(source_id,name,license_id,license_status) VALUES(?,?,?,?)",
+            ("wordnet-test", "WordNet test", "CC-BY-4.0", "approved"))
+        db.execute(
+            "INSERT INTO entries(entry_id,language_code,lemma,normalized_lemma,homograph_number,part_of_speech,source_id) "
+            "VALUES(?,?,?,?,?,?,?)",
+            ("en-run-n", "en", "run", "run", 1, "noun", "wordnet-test"))
+        db.execute(
+            "INSERT INTO entry_sources(entry_source_id,entry_id,source_id,review_status,is_primary) "
+            "VALUES(?,?,?,?,?)",
+            ("entry-source-run-wordnet", "en-run-n", "wordnet-test", "needs_review", 1))
+        db.commit()
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM entries WHERE language_code='en' AND normalized_lemma='run'").fetchone()[0], 2)
+        db.close()
+
+    def tearDown(self):
+        shutil.rmtree(self.temp)
+
+
+if __name__ == "__main__":
+    unittest.main()

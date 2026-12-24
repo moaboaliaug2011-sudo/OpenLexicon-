@@ -279,6 +279,23 @@ def get_entry_by_id(db_path, entry_id):
         connection.close()
 
 
+def import_report_history(db_path=None, limit=20):
+    """Return recent import batches with their bounded report and issue samples."""
+    try:
+        limit = int(limit)
+    except (TypeError, ValueError):
+        raise ValueError("Import report limit must be an integer.")
+    if limit < 1 or limit > 100:
+        raise ValueError("Import report limit must be between 1 and 100.")
+
+    tools_dir = os.path.join(ROOT, "tools")
+    if tools_dir not in sys.path:
+        sys.path.insert(0, tools_dir)
+    from import_reporting import read_batch_reports
+
+    return read_batch_reports(db_path or DATABASE_PATH, limit)
+
+
 class OpenLexiconHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super(OpenLexiconHandler, self).__init__(*args, directory=ROOT, **kwargs)
@@ -316,6 +333,23 @@ class OpenLexiconHandler(SimpleHTTPRequestHandler):
                     mode = args.get("mode", ["contains"])[0]
                     limit = args.get("limit", ["30"])[0]
                     self.send_json(search_database(DATABASE_PATH, query, mode, limit))
+                    return
+                if parsed.path == "/api/import-reports":
+                    args = parse_qs(parsed.query)
+                    raw_limit = args.get("limit", ["20"])[0]
+                    try:
+                        report_limit = int(raw_limit)
+                    except (TypeError, ValueError):
+                        self.send_json({"error": "limit must be an integer"}, 400)
+                        return
+                    if report_limit < 1 or report_limit > 100:
+                        self.send_json({"error": "limit must be between 1 and 100"}, 400)
+                        return
+                    reports = import_report_history(DATABASE_PATH, report_limit)
+                    self.send_json({
+                        "count": len(reports),
+                        "reports": reports
+                    })
                     return
                 if parsed.path == "/api/entry":
                     args = parse_qs(parsed.query)

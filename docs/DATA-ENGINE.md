@@ -9,6 +9,7 @@ A headword may have multiple parts of speech and senses. Translations, examples,
 - schema/schema.sql creates the base SQLite tables.
 - schema/migrations/003_multi_source.sql upgrades the original database to schema version 3.
 - schema/migrations/004_wordnet_details.sql upgrades schema version 3 to version 4.
+- schema/migrations/005_query_indexes.sql upgrades schema version 4 to version 5.
 - tools/migrate_v03.py applies all outstanding migrations through version 5 without deleting lexical content.
 - PRAGMA user_version and schema_migrations track applied versions.
 - Migrations are idempotent; rerunning them on a current database makes no changes.

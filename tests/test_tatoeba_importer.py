@@ -15,6 +15,7 @@ from server import get_entry_by_id, search_database
 class TatoebaImporterTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.mkdtemp(prefix="openlex-tatoeba-test-")
+        root = os.path.dirname(os.path.dirname(__file__))
         self.database = os.path.join(self.temp, "openlexicon.sqlite")
         self.entries_path = os.path.join(self.temp, "entries.json")
         self.base_manifest_path = os.path.join(self.temp, "base-manifest.json")

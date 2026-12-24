@@ -40,7 +40,7 @@ class MigrationV03Tests(unittest.TestCase):
         result = migrate_database(self.database, self.migration)
         self.assertTrue(result["changed"])
         db = sqlite3.connect(self.database)
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 9)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 10)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM entries").fetchone()[0], 1)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM senses").fetchone()[0], 1)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM translations").fetchone()[0], 1)
@@ -72,6 +72,14 @@ class MigrationV03Tests(unittest.TestCase):
             "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='import_batch_issues'").fetchone()[0], 1)
         self.assertEqual(db.execute(
             "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='import_checkpoints'").fetchone()[0], 1)
+        for table in (
+            "wordnet_pending_senses", "wordnet_pending_sense_relations",
+            "wordnet_pending_examples", "wordnet_pending_synset_examples",
+            "tatoeba_import_staging_sentences"
+        ):
+            self.assertEqual(db.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?",
+                (table,)).fetchone()[0], 1)
         indexes = set(row[0] for row in db.execute(
             "SELECT name FROM sqlite_master WHERE type='index'").fetchall())
         self.assertIn("idx_bilingual_example_terms_lookup", indexes)
@@ -89,7 +97,7 @@ class MigrationV03Tests(unittest.TestCase):
         self.assertFalse(second["changed"])
         db = sqlite3.connect(self.database)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM forms").fetchone()[0], 1)
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 9)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 10)
         db.close()
 
     def test_multiple_parts_of_speech_can_share_a_headword(self):

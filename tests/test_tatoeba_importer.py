@@ -1,4 +1,6 @@
+import io
 import json
+import tarfile
 import os
 import shutil
 import sqlite3
@@ -124,6 +126,43 @@ class TatoebaImporterTests(unittest.TestCase):
             "WHERE source_id='tatoeba-en-ar-2026-12-19'").fetchone()[0], 3)
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
         db.close()
+
+    def test_reads_tar_bz2_exports_without_extracting_them(self):
+        root = os.path.dirname(os.path.dirname(__file__))
+        sentences_archive = os.path.join(self.temp, "sentences_detailed.tar.bz2")
+        links_archive = os.path.join(self.temp, "links.tar.bz2")
+
+        def write_archive(path, member_name, content):
+            payload = content.encode("utf-8")
+            info = tarfile.TarInfo(member_name)
+            info.size = len(payload)
+            with tarfile.open(path, "w:bz2") as archive:
+                archive.addfile(info, io.BytesIO(payload))
+
+        sentences_text = (
+            "101\\teng\\tShe reads every morning.\\treader_en\\t2025-01-01\\t2025-02-01\\n"
+            "102\\tara\\tهي تقرأ كل صباح.\\treader_ar\\t2025-01-02\\t2025-02-02\\n"
+        )
+        write_archive(sentences_archive, "sentences_detailed.csv", sentences_text)
+        write_archive(links_archive, "links.csv", "101\\t102\\n")
+
+        result = import_tatoeba(
+            sentences_archive, links_archive, self.database, self.tatoeba_manifest)
+        self.assertEqual(result["pairs_inserted"], 1)
+
+        search = search_database(self.database, "reads", "exact")
+        # A phrase token is searchable in the term table; headword linking is
+        # deliberately exact and does not infer a dictionary sense.
+        self.assertEqual(search["total"], 0)
+        db = sqlite3.connect(self.database)
+        pair = db.execute(
+            "SELECT english_text,arabic_text,english_author,arabic_author "
+            "FROM bilingual_examples").fetchone()
+        self.assertEqual(pair, (
+            "She reads every morning.", "هي تقرأ كل صباح.",
+            "reader_en", "reader_ar"))
+        db.close()
+        self.assertFalse(os.path.exists(os.path.join(self.temp, "sentences_detailed.csv")))
 
     def tearDown(self):
         shutil.rmtree(self.temp)

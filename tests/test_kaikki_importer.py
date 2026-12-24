@@ -233,6 +233,40 @@ class KaikkiImporterTests(unittest.TestCase):
         self.assertEqual(report["metrics"]["require_arabic"], False)
         db.close()
 
+    def test_partial_import_resumes_after_last_committed_jsonl_line(self):
+        first = import_kaikki_jsonl(
+            self.input_path, self.database, self.manifest,
+            max_records=1, commit_every=1)
+        self.assertEqual(first["records_processed"], 1)
+        self.assertEqual(first["resumed_from_line"], 0)
+
+        second = import_kaikki_jsonl(
+            self.input_path, self.database, self.manifest, commit_every=1)
+        self.assertEqual(second["resumed_from_line"], 1)
+        self.assertEqual(second["records_processed"], 2)
+        self.assertEqual(second["entries_inserted"], 2)
+
+        db = sqlite3.connect(self.database)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM entries WHERE source_id='kaikki-test-2026'"
+        ).fetchone()[0], 3)
+        self.assertEqual(db.execute(
+            "SELECT COUNT(*) FROM import_checkpoints"
+        ).fetchone()[0], 0)
+        db.close()
+
+    def test_changed_kaikki_input_requires_explicit_restart(self):
+        import_kaikki_jsonl(
+            self.input_path, self.database, self.manifest,
+            max_records=1, commit_every=1)
+        with open(self.input_path, "a", encoding="utf-8") as handle:
+            handle.write("{}\\n")
+        with self.assertRaisesRegex(ValueError, "different input file"):
+            import_kaikki_jsonl(self.input_path, self.database, self.manifest)
+        restarted = import_kaikki_jsonl(
+            self.input_path, self.database, self.manifest, restart=True)
+        self.assertEqual(restarted["resumed_from_line"], 0)
+
     def tearDown(self):
         shutil.rmtree(self.temp)
 

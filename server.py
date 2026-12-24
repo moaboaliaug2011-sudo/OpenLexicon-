@@ -51,7 +51,7 @@ def like_pattern(value, mode):
 
 def entry_payload(connection, entry_id):
     entry = connection.execute(
-        "SELECT entry_id, language_code, lemma, part_of_speech, source_id "
+        "SELECT entry_id, language_code, lemma, normalized_lemma, part_of_speech, source_id "
         "FROM entries WHERE entry_id = ?", (entry_id,)).fetchone()
     if not entry:
         return None
@@ -60,9 +60,33 @@ def entry_payload(connection, entry_id):
         "SELECT ipa, variety, audio_url FROM pronunciations WHERE entry_id = ? ORDER BY pronunciation_id",
         (entry_id,)).fetchall()
     forms = connection.execute(
-        "SELECT form, form_type, grammatical_features_json, review_status "
+        "SELECT form, normalized_form, form_type, grammatical_features_json, review_status "
         "FROM forms WHERE entry_id = ? ORDER BY CASE WHEN form_type='lemma' THEN 0 ELSE 1 END, normalized_form",
         (entry_id,)).fetchall()
+    # Tatoeba examples are attached to the headword by exact token match.
+    # They remain separate from sense-level examples because the source does not
+    # identify which dictionary sense a sentence illustrates.
+    example_terms = {entry["normalized_lemma"]}
+    for form in forms:
+        if form["normalized_form"]:
+            example_terms.add(form["normalized_form"])
+    example_terms = sorted(term for term in example_terms if term)
+    bilingual_examples = []
+    if example_terms:
+        placeholders = ",".join("?" for _ in example_terms)
+        bilingual_examples = connection.execute(
+            "SELECT be.example_pair_id,be.english_sentence_id,be.arabic_sentence_id,"
+            "be.english_url,be.arabic_url,be.english_text,be.arabic_text,"
+            "be.english_author,be.arabic_author,be.review_status,"
+            "s.name AS source_name,s.license_id,s.license_status "
+            "FROM bilingual_examples be JOIN sources s ON s.source_id=be.source_id "
+            "WHERE be.review_status<>'rejected' AND EXISTS ("
+            "SELECT 1 FROM bilingual_example_terms bet "
+            "WHERE bet.example_pair_id=be.example_pair_id "
+            "AND bet.language_code='en' AND bet.term IN (" + placeholders + ")) "
+            "ORDER BY CAST(be.english_sentence_id AS INTEGER) LIMIT 8",
+            example_terms).fetchall()
+
     entry_sources = connection.execute(
         "SELECT s.source_id, s.name, s.license_id, s.license_status, es.source_record_id, es.review_status "
         "FROM entry_sources es JOIN sources s ON s.source_id = es.source_id "
@@ -150,6 +174,7 @@ def entry_payload(connection, entry_id):
         "part_of_speech": entry["part_of_speech"],
         "pronunciations": [dict(row) for row in pronunciations],
         "forms": [dict(row) for row in forms],
+        "bilingual_examples": [dict(row) for row in bilingual_examples],
         "sources": [dict(row) for row in entry_sources],
         "senses": result_senses
     }

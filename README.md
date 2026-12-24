@@ -96,6 +96,20 @@ Remove `--max-records 1000` for a full pass. The importer filters for English re
 
 The manifest is deliberately marked `pending_review`. Do not redistribute a Kaikki-derived database until external material, attribution, CC BY-SA/GFDL compliance, and the final database packaging have been reviewed. See `data/licenses/KAIKKI-WIKTIONARY-NOTICE.md`.
 
+## Import FreeDict English-Arabic
+
+The repository includes a streaming TEI importer for the pinned FreeDict English-Arabic 0.6.3 source. Its header declares 87,424 headwords; the inspected file contains 89,028 translation-only senses. It supplies Arabic equivalents but does not provide English definitions or POS labels.
+
+Download the [pinned TEI source](https://raw.githubusercontent.com/freedict/fd-dictionaries/e49c9b59a4961eec5c7dc335230f73cce5e20100/eng-ara/eng-ara.tei) and run a limited trial:
+
+```bat
+python tools\\import_freedict_eng_ara.py --input "C:\\Dictionaries\\eng-ara.tei" --max-entries 1000 --report "freedict-trial-report.json"
+```
+
+Remove `--max-entries 1000` for a full import. The importer checks the pinned Git blob SHA, TEI title/edition/license, and full-file record counts. It preserves each sense and its translation without inventing a definition or part of speech.
+
+The source declares GPL-2.0-or-later. The full upstream `COPYING` and `AUTHORS` files are preserved. Keep this as a separate GPL data pack pending review of its relationship to the MIT application. This pinned edition is old (the TEI revision shown is from 2017), and the full data file has not yet been imported. See `data/licenses/FREEDICT-ENG-ARA-NOTICE.md`.
+
 ## Current application features
 
 - Search English headwords, Arabic translations, and definitions.

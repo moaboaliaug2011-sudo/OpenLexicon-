@@ -187,6 +187,30 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
       }).join(" · ") + '</div>';
   }
 
+  function relationLabel(type) {
+    var labels = {
+      hypernym: "مفهوم أعمّ",
+      hyponym: "مفهوم أخصّ",
+      instance_hypernym: "فئة أعمّ",
+      instance_hyponym: "مثال من الفئة",
+      meronym: "علاقة الجزء والكل",
+      holonym: "علاقة الكل والجزء",
+      mero_part: "جزء من",
+      holo_part: "كلّ يتضمنه",
+      mero_member: "عضو في",
+      holo_member: "مجموعة تضمّه",
+      antonym: "تضاد",
+      similar: "مفهوم مشابه",
+      attribute: "صفة مرتبطة",
+      causes: "يسبب",
+      entails: "يستلزم",
+      derivation: "اشتقاق",
+      also: "انظر أيضًا",
+      pertainym: "صفة مرتبطة باسم"
+    };
+    return labels[type] || type;
+  }
+
   function renderSense(sense) {
     var translations = sense.translations.filter(function (item) { return item.language_code === "ar"; });
     var examples = sense.examples.map(function (example) {
@@ -200,6 +224,21 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
     var tags = sense.tags.map(function (item) {
       return '<span class="pill">' + escapeHtml(item.tag_value) + '</span>';
     }).join("");
+    var semanticRelations = (sense.semantic_relations || []).map(function (item) {
+      var targetItems = item.target_lemmas ? item.target_lemmas.split(",").map(function (lemma) {
+        return '<button type="button" class="relation" data-search-word="' + escapeHtml(lemma) + '">' +
+          escapeHtml(lemma) + '</button>';
+      }).join(" · ") : '<span class="pill">' +
+        escapeHtml(item.target_definition || item.target_external_id || "مفهوم مرتبط") + '</span>';
+      return '<span class="pill">' + escapeHtml(relationLabel(item.relation_type)) + '</span> ' + targetItems;
+    }).join("");
+    var senseRelations = (sense.sense_relations || []).map(function (item) {
+      var targetText = item.target_lemma || item.target_external_id || "معنى مرتبط";
+      return '<span class="pill">' + escapeHtml(relationLabel(item.relation_type)) + '</span> ' +
+        (item.target_lemma ? '<button type="button" class="relation" data-search-word="' +
+          escapeHtml(item.target_lemma) + '">' + escapeHtml(item.target_lemma) + '</button>' :
+          '<span class="pill">' + escapeHtml(targetText) + '</span>');
+    }).join("");
     var source = sense.source ? sense.source.name + " · " + sense.source.license_status : "مصدر غير محدد";
     return '<section class="sense">' +
       '<div class="sensehead"><span class="sensenumber">المعنى ' + sense.number + '</span>' +
@@ -211,6 +250,8 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
       (examples ? '<div class="sectionlabel">أمثلة الاستخدام</div>' + examples : '') +
       renderRelationGroup(sense.relations, "synonym", "مرادفات مرتبطة بهذا المعنى") +
       renderRelationGroup(sense.relations, "antonym", "أضداد") +
+      (semanticRelations ? '<div class="sectionlabel">علاقات دلالية بين المفاهيم</div><div class="pills">' + semanticRelations + '</div>' : '') +
+      (senseRelations ? '<div class="sectionlabel">علاقات بين المعاني</div><div class="pills">' + senseRelations + '</div>' : '') +
       (collocations ? '<div class="sectionlabel">تعبيرات وكلمات مصاحبة</div><div class="pills">' + collocations + '</div>' : '') +
       (tags ? '<div class="sectionlabel">مجالات واستعمالات</div><div class="pills">' + tags + '</div>' : '') +
       '<div class="source-note">المصدر: ' + escapeHtml(source) + '</div>' +

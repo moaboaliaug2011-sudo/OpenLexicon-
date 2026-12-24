@@ -41,16 +41,21 @@
 - [x] Add a versioned, idempotent migration from v0.2
 - [x] Allow noun and verb homographs with the same spelling
 - [x] Search and display inflected forms
-- [ ] Add append/upsert dataset adapters; never erase previously imported datasets by default
-- [ ] Add deterministic upstream record IDs and duplicate/conflict reports
+- [x] Add typed sense-level relations and syntactic behaviour links
+- [x] Preserve unresolved external relation IDs for later resolution
+- [x] Add append/upsert import batches for the first external dataset
 - [ ] Add a full canonical JSON schema and validation rules
+- [ ] Add cross-source duplicate/conflict scoring and review reports
 
-## v0.4 — First approved datasets
-- [ ] Add an Open English WordNet 2026 adapter (CC BY 4.0)
-- [ ] Validate WN-LMF/XML parsing and relation mapping
-- [ ] Add a Kaikki/Wiktionary selective JSONL adapter
-- [ ] Keep the Kaikki data pack separate with CC BY-SA/GFDL notices
-- [ ] Add import reports for counts, omissions, duplicates, and malformed records
+## v0.4 — First approved dataset adapter
+- [x] Add an Open English WordNet 2026 GWN-LMF adapter
+- [x] Validate plain XML and gzip streaming with a miniature fixture
+- [x] Import synsets, ILI identifiers, sense/synset relations, examples, forms, and IPA metadata
+- [x] Keep the WordNet source manifest and attribution notice with the importer
+- [x] Support limited trial imports, completion imports, and idempotent reruns
+- [ ] Run and review the full upstream 2026 dataset in a separate local data pack
+- [ ] Add import reports for all malformed, skipped, duplicate, and unresolved records
+- [ ] Add a Kaikki/Wiktionary selective JSONL adapter and its CC BY-SA/GFDL data pack
 
 ## v0.5 — Bilingual examples and Arabic enrichment
 - [ ] Add Tatoeba text import with per-sentence author/license attribution

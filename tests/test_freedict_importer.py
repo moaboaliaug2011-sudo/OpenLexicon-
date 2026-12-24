@@ -236,6 +236,15 @@ class FreeDictImporterTests(unittest.TestCase):
             json.dump(data, handle)
         with self.assertRaises(ValueError):
             import_freedict(self.tei, self.database, manifest)
+        db = sqlite3.connect(self.database)
+        failed = db.execute(
+            "SELECT b.status,r.report_json FROM import_batches b "
+            "JOIN import_batch_reports r ON r.batch_id=b.batch_id "
+            "WHERE b.source_id='freedict-test-wrong'").fetchone()
+        self.assertIsNotNone(failed)
+        self.assertEqual(failed[0], "failed")
+        self.assertIn("FreeDict", json.loads(failed[1])["error"])
+        db.close()
 
     def tearDown(self):
         shutil.rmtree(self.temp)

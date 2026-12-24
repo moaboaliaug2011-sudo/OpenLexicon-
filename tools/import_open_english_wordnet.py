@@ -19,6 +19,9 @@ import xml.etree.ElementTree as ET
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DATABASE = os.path.join(ROOT, "data", "openlexicon.sqlite")
 DEFAULT_MANIFEST = os.path.join(ROOT, "data", "manifests", "open-english-wordnet-2026.json")
+TOOLS_DIR = os.path.dirname(os.path.abspath(__file__))
+if TOOLS_DIR not in sys.path:
+    sys.path.insert(0, TOOLS_DIR)
 IMPORTER_NAME = "openlexicon-oewn-lmf"
 IMPORTER_VERSION = "0.1.0"
 

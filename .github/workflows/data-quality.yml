@@ -38,6 +38,8 @@ jobs:
         run: python tools/import_to_sqlite.py --output "${{ runner.temp }}/openlexicon.sqlite"
       - name: Validate normalized SQLite database
         run: python tools/validate_database.py --database "${{ runner.temp }}/openlexicon.sqlite"
+      - name: Validate canonical lexical JSON contract
+        run: python tools/validate_lexical_json.py --input tests/fixtures/canonical-valid.json
       - name: Verify latest schema migration
         run: python tools/migrate_v03.py --database "${{ runner.temp }}/openlexicon.sqlite"
       - name: Run unit tests

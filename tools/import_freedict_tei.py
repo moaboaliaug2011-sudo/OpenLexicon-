@@ -14,6 +14,7 @@ import os
 import re
 import sqlite3
 import sys
+import uuid
 import xml.etree.ElementTree as ET
 
 try:
@@ -268,7 +269,7 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
             "translations_inserted": 0, "invalid_entries": 0,
             "header": {}, "errors": []
         }
-        batch_id = "batch-" + stable_id(source_id, IMPORTER_NAME, IMPORTER_VERSION, manifest["dataset_version"])
+        batch_id = "batch-" + uuid.uuid4().hex
         started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
         connection.execute(
             "INSERT OR IGNORE INTO import_batches "

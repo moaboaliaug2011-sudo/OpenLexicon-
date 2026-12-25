@@ -79,7 +79,8 @@
 - [x] Audit the distinct AR–EN 0.6.3 TEI header and pin its own source hash, counts, GPL manifest, and notice
 - [ ] Complete legal review for both separate GPL data packs and their relationship to the MIT application
 - [ ] Resolve Arabic WordNet 4.1 TDM terms before any automated import
-- [ ] Add Arabic normalization and morphology-aware lookup
+- [x] Add indexed Arabic-aware spelling normalization for headwords, forms, and translations
+- [ ] Add Arabic morphology-aware lookup and stemming (separate from spelling normalization)
 
 ## v0.6 — Data packs and distribution design
 

@@ -241,9 +241,9 @@ def search_database(db_path, query="", mode="contains", limit=30):
             where_parameters = [query, query, query, query, query]
             if arabic_query:
                 clauses.extend([
-                    "(e.language_code='ar' AND e.normalized_search_text = ?)",
+                    "(e.language_code LIKE 'ar%' AND e.normalized_search_text = ?)",
                     "EXISTS (SELECT 1 FROM forms f WHERE f.entry_id=e.entry_id "
-                    "AND e.language_code='ar' AND f.normalized_search_text = ?)",
+                    "AND e.language_code LIKE 'ar%' AND f.normalized_search_text = ?)",
                     "EXISTS (SELECT 1 FROM senses s JOIN translations t ON t.sense_id=s.sense_id "
                     "WHERE s.entry_id=e.entry_id AND t.language_code LIKE 'ar%' "
                     "AND t.normalized_search_text = ?)",
@@ -253,7 +253,7 @@ def search_database(db_path, query="", mode="contains", limit=30):
                 where_parameters.extend([normalized_arabic_query] * 4)
                 order_sql = (
                     "CASE WHEN e.normalized_lemma = ? COLLATE NOCASE THEN 0 "
-                    "WHEN e.language_code='ar' AND e.normalized_search_text = ? THEN 1 "
+                    "WHEN e.language_code LIKE 'ar%' AND e.normalized_search_text = ? THEN 1 "
                     "ELSE 2 END, e.normalized_lemma"
                 )
                 order_parameters = [query, normalized_arabic_query]
@@ -281,9 +281,9 @@ def search_database(db_path, query="", mode="contains", limit=30):
                 normalized_pattern = like_pattern(normalized_arabic_query, mode)
                 normalized_prefix = like_pattern(normalized_arabic_query, "prefix")
                 clauses.extend([
-                    "(e.language_code='ar' AND e.normalized_search_text LIKE ? ESCAPE '!')",
+                    "(e.language_code LIKE 'ar%' AND e.normalized_search_text LIKE ? ESCAPE '!')",
                     "EXISTS (SELECT 1 FROM forms f WHERE f.entry_id=e.entry_id "
-                    "AND e.language_code='ar' AND f.normalized_search_text LIKE ? ESCAPE '!')",
+                    "AND e.language_code LIKE 'ar%' AND f.normalized_search_text LIKE ? ESCAPE '!')",
                     "EXISTS (SELECT 1 FROM senses s JOIN translations t ON t.sense_id=s.sense_id "
                     "WHERE s.entry_id=e.entry_id AND t.language_code LIKE 'ar%' "
                     "AND t.normalized_search_text LIKE ? ESCAPE '!')",
@@ -294,8 +294,8 @@ def search_database(db_path, query="", mode="contains", limit=30):
                 order_sql = (
                     "CASE WHEN e.normalized_lemma = ? COLLATE NOCASE THEN 0 "
                     "WHEN e.normalized_lemma LIKE ? ESCAPE '!' THEN 1 "
-                    "WHEN e.language_code='ar' AND e.normalized_search_text = ? THEN 2 "
-                    "WHEN e.language_code='ar' AND e.normalized_search_text LIKE ? ESCAPE '!' THEN 3 "
+                    "WHEN e.language_code LIKE 'ar%' AND e.normalized_search_text = ? THEN 2 "
+                    "WHEN e.language_code LIKE 'ar%' AND e.normalized_search_text LIKE ? ESCAPE '!' THEN 3 "
                     "ELSE 4 END, e.normalized_lemma"
                 )
                 order_parameters = [

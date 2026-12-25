@@ -44,7 +44,7 @@ jobs:
           url = "https://github.com/globalwordnet/english-wordnet/releases/download/2026-edition/english-wordnet-2026.xml.gz"
           expected_size = 11306835
           expected_sha256 = "4be64823834af267cb311995bcd46fca7a64f1c7d5b5f21c3fd747f78b861c5c"
-          path = "\${{ runner.temp }}/english-wordnet-2026.xml.gz"
+          path = "${{ runner.temp }}/english-wordnet-2026.xml.gz"
 
           request = urllib.request.Request(
               url, headers={"User-Agent": "OpenLexicon-data-pack-builder/1.0"})
@@ -70,16 +70,16 @@ jobs:
           PY
 
       - name: Create an isolated schema-v11 database
-        run: python tools/create_empty_database.py --output "\${{ runner.temp }}/oewn-2026.sqlite"
+        run: python tools/create_empty_database.py --output "${{ runner.temp }}/oewn-2026.sqlite"
 
       - name: Import the full OEWN 2026 core dataset
         run: >-
           python tools/import_open_english_wordnet.py
-          --input "\${{ runner.temp }}/english-wordnet-2026.xml.gz"
-          --database "\${{ runner.temp }}/oewn-2026.sqlite"
+          --input "${{ runner.temp }}/english-wordnet-2026.xml.gz"
+          --database "${{ runner.temp }}/oewn-2026.sqlite"
           --manifest data/manifests/open-english-wordnet-2026.json
-          --commit-every "\${{ inputs.commit_every }}"
-          --report "\${{ runner.temp }}/oewn-2026-import-report.json"
+          --commit-every "${{ inputs.commit_every }}"
+          --report "${{ runner.temp }}/oewn-2026-import-report.json"
 
       - name: Require complete upstream record counts
         shell: bash
@@ -88,7 +88,7 @@ jobs:
           import json
           import sqlite3
 
-          report_path = "\${{ runner.temp }}/oewn-2026-import-report.json"
+          report_path = "${{ runner.temp }}/oewn-2026-import-report.json"
           with open(report_path, "r", encoding="utf-8") as handle:
               report = json.load(handle)
           status = (report.get("batch") or {}).get("status")
@@ -100,7 +100,7 @@ jobs:
           if entries != 136018 or synsets != 107535:
               raise SystemExit(
                   "Upstream count mismatch: entries={0}, synsets={1}".format(entries, synsets))
-          db = sqlite3.connect("\${{ runner.temp }}/oewn-2026.sqlite")
+          db = sqlite3.connect("${{ runner.temp }}/oewn-2026.sqlite")
           try:
               source_count = db.execute(
                   "SELECT COUNT(*) FROM sources WHERE source_id='open-english-wordnet-2026'").fetchone()[0]
@@ -120,13 +120,13 @@ jobs:
           PY
 
       - name: Validate normalized database
-        run: python tools/validate_database.py --database "\${{ runner.temp }}/oewn-2026.sqlite"
+        run: python tools/validate_database.py --database "${{ runner.temp }}/oewn-2026.sqlite"
 
       - name: Build the source-isolated English WordNet data pack
         run: >-
           python tools/build_data_pack.py build
-          --database "\${{ runner.temp }}/oewn-2026.sqlite"
-          --output "\${{ runner.temp }}/open-english-wordnet-en-2026.1.zip"
+          --database "${{ runner.temp }}/oewn-2026.sqlite"
+          --output "${{ runner.temp }}/open-english-wordnet-en-2026.1.zip"
           --source-id open-english-wordnet-2026
           --pack-id open-english-wordnet-en
           --pack-version 2026.1
@@ -139,7 +139,7 @@ jobs:
       - name: Validate the generated pack
         run: >-
           python tools/build_data_pack.py validate
-          --pack "\${{ runner.temp }}/open-english-wordnet-en-2026.1.zip"
+          --pack "${{ runner.temp }}/open-english-wordnet-en-2026.1.zip"
 
       - name: Write pack build metadata
         shell: bash
@@ -149,7 +149,7 @@ jobs:
           import json
           import os
 
-          path = "\${{ runner.temp }}/open-english-wordnet-en-2026.1.zip"
+          path = "${{ runner.temp }}/open-english-wordnet-en-2026.1.zip"
           digest = hashlib.sha256()
           with open(path, "rb") as handle:
               for block in iter(lambda: handle.read(1024 * 1024), b""):
@@ -165,7 +165,7 @@ jobs:
               "license": "CC-BY-4.0 plus included WordNet 3.1 attribution/license notice",
               "publication_status": "build artifact only; not a public signed catalog release"
           }
-          with open("\${{ runner.temp }}/oewn-2026-pack-metadata.json", "w", encoding="utf-8") as handle:
+          with open("${{ runner.temp }}/oewn-2026-pack-metadata.json", "w", encoding="utf-8") as handle:
               json.dump(metadata, handle, ensure_ascii=False, indent=2, sort_keys=True)
               handle.write("\n")
           print(json.dumps(metadata, ensure_ascii=False, indent=2))
@@ -176,9 +176,9 @@ jobs:
         with:
           name: open-english-wordnet-en-2026.1
           path: |
-            \${{ runner.temp }}/open-english-wordnet-en-2026.1.zip
-            \${{ runner.temp }}/oewn-2026-import-report.json
-            \${{ runner.temp }}/oewn-2026-pack-metadata.json
+            ${{ runner.temp }}/open-english-wordnet-en-2026.1.zip
+            ${{ runner.temp }}/oewn-2026-import-report.json
+            ${{ runner.temp }}/oewn-2026-pack-metadata.json
           if-no-files-found: error
           compression-level: 0
           retention-days: 30

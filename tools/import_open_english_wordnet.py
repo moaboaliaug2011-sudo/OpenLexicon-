@@ -22,12 +22,14 @@ try:
         input_file_signature, load_import_checkpoint,
         save_import_checkpoint, clear_import_checkpoint
     )
+    from tools.arabic_normalization import normalize_search_text
 except ImportError:
     from import_reporting import build_import_report, persist_import_report, write_import_report
     from import_checkpoints import (
         input_file_signature, load_import_checkpoint,
         save_import_checkpoint, clear_import_checkpoint
     )
+    from arabic_normalization import normalize_search_text
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DATABASE = os.path.join(ROOT, "data", "openlexicon.sqlite")
@@ -231,9 +233,10 @@ def get_or_create_entry(connection, source_id, language, lemma, pos, external_en
         entry_id = "ewn-entry-" + stable_id(language, normalized, pos, homograph)
         connection.execute(
             "INSERT INTO entries "
-            "(entry_id,language_code,lemma,normalized_lemma,homograph_number,part_of_speech,source_id) "
-            "VALUES (?,?,?,?,?,?,?)",
-            (entry_id, language, lemma, normalized, homograph, pos, source_id))
+            "(entry_id,language_code,lemma,normalized_lemma,homograph_number,part_of_speech,source_id,normalized_search_text) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            (entry_id, language, lemma, normalized, homograph, pos, source_id,
+             normalize_search_text(lemma, language)))
         primary_source = True
         created = True
 
@@ -252,7 +255,8 @@ def get_or_create_entry(connection, source_id, language, lemma, pos, external_en
 
 
 def insert_form(connection, source_id, entry_id, external_entry_id, form_text,
-                form_type, features, external_form_id=None, review_status="raw"):
+                form_type, features, external_form_id=None, review_status="raw",
+                language_code="en"):
     normalized_form = normalize(form_text)
     if not normalized_form:
         return False
@@ -264,9 +268,11 @@ def insert_form(connection, source_id, entry_id, external_entry_id, form_text,
     cursor = connection.execute(
         "INSERT OR IGNORE INTO forms "
         "(form_id,entry_id,form,normalized_form,form_type,grammatical_features_json,"
-        "source_id,source_record_id,review_status) VALUES (?,?,?,?,?,?,?,?,?)",
+        "source_id,source_record_id,review_status,normalized_search_text) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?)",
         (form_id, entry_id, form_text, normalized_form, form_type, feature_json,
-         source_id, external_form_id or external_entry_id, review_status))
+         source_id, external_form_id or external_entry_id, review_status,
+         normalize_search_text(form_text, language_code)))
     if cursor.rowcount:
         record_provenance(
             connection, "form", form_id, source_id,

@@ -40,10 +40,19 @@ class MigrationV03Tests(unittest.TestCase):
         result = migrate_database(self.database, self.migration)
         self.assertTrue(result["changed"])
         db = sqlite3.connect(self.database)
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 10)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 11)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM entries").fetchone()[0], 1)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM senses").fetchone()[0], 1)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM translations").fetchone()[0], 1)
+        self.assertEqual(db.execute(
+            "SELECT normalized_search_text FROM translations"
+        ).fetchone()[0], "يجري")
+        self.assertEqual(db.execute(
+            "SELECT normalized_search_text FROM entries"
+        ).fetchone()[0], "run")
+        self.assertEqual(db.execute(
+            "SELECT normalized_search_text FROM forms WHERE form_type='lemma'"
+        ).fetchone()[0], "run")
         self.assertEqual(db.execute("SELECT COUNT(*) FROM examples").fetchone()[0], 1)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM entry_sources").fetchone()[0], 1)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM forms WHERE form_type='lemma'").fetchone()[0], 1)
@@ -88,6 +97,10 @@ class MigrationV03Tests(unittest.TestCase):
         self.assertIn("idx_entry_etymologies_entry", indexes)
         self.assertIn("idx_examples_sense", indexes)
         self.assertIn("idx_sense_synsets_synset", indexes)
+        self.assertIn("idx_entries_search_text", indexes)
+        self.assertIn("idx_forms_search_text", indexes)
+        self.assertIn("idx_translations_search_text", indexes)
+        self.assertIn("idx_entry_translations_search_text", indexes)
         db.close()
 
     def test_migration_is_idempotent(self):

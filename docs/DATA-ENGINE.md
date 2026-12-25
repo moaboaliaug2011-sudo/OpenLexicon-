@@ -15,7 +15,8 @@ A headword may have multiple parts of speech and senses. Translations, examples,
 - schema/migrations/008_import_batch_reporting.sql upgrades schema version 7 to version 8 with persistent normalized import reports and issue samples.
 - schema/migrations/009_import_checkpoints.sql upgrades schema version 8 to version 9 with durable importer cursors.
 - schema/migrations/010_durable_import_staging.sql upgrades schema version 9 to version 10 with permanent intermediate tables for WordNet and Tatoeba imports.
-- tools/migrate_v03.py applies all outstanding migrations through version 10 without deleting lexical content.
+- schema/migrations/011_arabic_search_keys.sql upgrades schema version 10 to version 11 with indexed, language-aware search keys and a backfill of existing entries, forms, and translations.
+- tools/migrate_v03.py applies all outstanding migrations through version 11 without deleting lexical content.
 - PRAGMA user_version and schema_migrations track applied versions.
 - Migrations are idempotent; rerunning them on a current database makes no changes.
 
@@ -68,7 +69,7 @@ Legal review and linguistic quality review are separate. An open license does no
 - A document has a dataset descriptor, a declared source catalog, and lexical entries. Each imported record retains its `source_id`; source record IDs and review states can be preserved at the individual record level.
 - The format keeps entry-level translations/relations/etymologies separate from sense-level records. A sense may have an empty definition only when it still contains at least one translation; this supports translation-only sources such as the inspected FreeDict TEI data without inventing definitions.
 - `tools/validate_lexical_json.py --input path/to/dataset.json` checks the version 1 contract, required fields, source references, unique entry/sense IDs, valid sense numbering, and supported review states. It uses only the Python standard library and can emit `--json-report report.json`.
-- `tools/validate_database.py --database data/openlexicon.sqlite` performs read-only checks for schema v10, required tables/columns, SQLite integrity, foreign-key consistency, required lexical content, provenance references, grammatical-feature JSON, and repeated-headword review candidates. It does not automatically merge headwords or homographs.
+- `tools/validate_database.py --database data/openlexicon.sqlite` performs read-only checks for schema v11, required tables/columns, SQLite integrity, foreign-key consistency, required lexical content, provenance references, indexed search-key presence, grammatical-feature JSON, and repeated-headword review candidates. It does not automatically merge headwords or homographs.
 - `tools/review_duplicates.py --database data/openlexicon.sqlite --json-report duplicate-review.json` compares entries that share a normalized headword across multiple sources. It scores part-of-speech, definition, translation, and shared ILI evidence, and reports divergent glosses connected by the same ILI as conflict suspects. The score is only a review-priority signal; no entries or senses are merged or modified.
 - `tools/import_reporting.py` defines the version 1 report contract, writes JSON reports atomically, persists report JSON and sampled issues, and reads recent report history. Unmeasured counters are `null`, not falsely reported as zero. Issue samples are capped at 50 per batch; aggregate counters remain in the report.
 - `tools/import_checkpoints.py` stores and loads source-bound checkpoints. Importers save the cursor in the same SQLite transaction as the records it covers. A changed input identity is rejected unless `--restart` is supplied.
@@ -80,13 +81,14 @@ Legal review and linguistic quality review are separate. An open license does no
 - `tools/list_import_reports.py --database data/openlexicon.sqlite --limit 20` prints recent batches; add `--output reports/recent-imports.json` to export their history.
 - `GET /api/import-reports?limit=20` exposes the same recent history through the loopback-only local server. The application includes a read-only "سجل الاستيراد" view with batch status, counters, source/importer metadata, duration, and up to 50 sampled issues. It does not start, cancel, or modify import jobs.
 - The demo validator `tools/validate_data.py` remains a focused check for the original demonstration JSON input; it is not a substitute for validating an imported SQLite database.
+- `tools/arabic_normalization.py` supplies conservative Arabic search normalization. It ignores tashkeel and tatweel, folds alef variants and common Arabic/Persian keyboard variants, and keeps `ة` distinct from `ه` and hamza-bearing waw/yeh distinct. It changes search keys only; source text and displayed spellings remain untouched. This is spelling normalization, not morphological stemming or automatic synonym expansion.
 
 ## Importers
 
 ### Demo JSON
 - data/entries.json contains the small prototype dataset.
 - data/source-manifest.json records the prototype source and its pending license state.
-- tools/import_to_sqlite.py rebuilds the demo database and applies migrations through schema v10, including lookup indexes, entry-level lexical tables, import reports, checkpoints, and durable staging tables.
+- tools/import_to_sqlite.py rebuilds the demo database and applies migrations through schema v11, including lookup indexes, entry-level lexical tables, import reports, checkpoints, durable staging, and Arabic-aware search keys.
 - This importer is intentionally destructive to its output database. Do not run it over a database containing imported datasets or manual edits unless you intend to recreate the database.
 
 ### Open English WordNet 2026

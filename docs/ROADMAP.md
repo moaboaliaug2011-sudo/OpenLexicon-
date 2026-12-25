@@ -88,6 +88,7 @@
 - [x] Define versioned offline data-pack metadata, integrity validation, and in-app installation flow
 - [ ] Complete legal review for separate GPL-2.0-or-later FreeDict EN–AR and AR–EN packs and their relationship to the MIT application
 - [x] Add deterministic source-isolated ZIP pack builder and integrity validator (requires a prebuilt approved source DB)
+- [x] Add atomic creation and validation of empty schema-v11 source databases
 - [ ] Build full reproducible source-specific SQLite packs after their licenses are approved
 - [ ] Publish a public pack catalog and versioned release assets
 - [ ] Implement in-app download, checksum verification, safe installation, update, and removal

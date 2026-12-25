@@ -9,6 +9,7 @@ from __future__ import print_function
 import argparse
 import base64
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -20,8 +21,28 @@ except ImportError:
     from catalog_signature import verify_catalog_signature
 
 
+def _openssl_sign_command(openssl, private_key_path, output_path,
+                          catalog_path, passphrase_env=None):
+    command = [
+        openssl, "dgst", "-sha256",
+        "-sigopt", "rsa_padding_mode:pss",
+        "-sigopt", "rsa_pss_saltlen:32",
+        "-sign", private_key_path,
+        "-out", output_path,
+        catalog_path
+    ]
+    if passphrase_env is not None:
+        passphrase_env = str(passphrase_env)
+        if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", passphrase_env):
+            raise ValueError("Passphrase environment variable name is invalid.")
+        if not os.environ.get(passphrase_env):
+            raise ValueError("The configured private-key passphrase environment variable is empty.")
+        command[-1:-1] = ["-passin", "env:" + passphrase_env]
+    return command
+
+
 def sign_catalog(catalog_path, private_key_path, output_path,
-                 public_key_path, openssl="openssl"):
+                 public_key_path, openssl="openssl", passphrase_env=None):
     catalog_path = os.path.abspath(catalog_path)
     private_key_path = os.path.abspath(private_key_path)
     output_path = os.path.abspath(output_path)
@@ -45,14 +66,9 @@ def sign_catalog(catalog_path, private_key_path, output_path,
         prefix=".openlex-sign-", suffix=".sig", dir=parent or None)
     os.close(descriptor)
     try:
-        command = [
-            openssl, "dgst", "-sha256",
-            "-sigopt", "rsa_padding_mode:pss",
-            "-sigopt", "rsa_pss_saltlen:32",
-            "-sign", private_key_path,
-            "-out", temporary_binary,
-            catalog_path
-        ]
+        command = _openssl_sign_command(
+            openssl, private_key_path, temporary_binary,
+            catalog_path, passphrase_env)
         try:
             subprocess.check_call(command)
         except OSError as exc:
@@ -102,11 +118,15 @@ def main(argv=None):
                         help="Detached base64 signature path, e.g. catalog.sig")
     parser.add_argument("--openssl", default="openssl",
                         help="OpenSSL executable name or path")
+    parser.add_argument(
+        "--passphrase-env", default=None,
+        help="Optional environment-variable name holding the encrypted private-key passphrase; "
+             "the passphrase is never added to the command line")
     args = parser.parse_args(argv)
     try:
         result = sign_catalog(
             args.catalog, args.private_key, args.output,
-            args.public_key, args.openssl)
+            args.public_key, args.openssl, args.passphrase_env)
     except (IOError, OSError, ValueError, RuntimeError) as exc:
         print("Catalog signing failed: {0}".format(exc), file=sys.stderr)
         return 1

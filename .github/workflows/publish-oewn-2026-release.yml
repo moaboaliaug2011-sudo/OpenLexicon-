@@ -1,0 +1,223 @@
+name: Publish signed OpenLexicon OEWN 2026 data release
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: "Successful run ID from Build Open English WordNet 2026 data pack"
+        required: true
+        type: string
+      release_tag:
+        description: "New prerelease tag, for example openlexicon-data-2026.1"
+        required: true
+        default: "openlexicon-data-2026.1"
+        type: string
+      catalog_version:
+        description: "Human-readable catalog revision"
+        required: true
+        default: "openlexicon-data-2026.1"
+        type: string
+      catalog_sequence:
+        description: "Positive integer greater than every previously published sequence"
+        required: true
+        default: "1"
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: openlexicon-oewn-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Validate, sign, and publish OEWN 2026.1
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RUN_ID: ${{ inputs.build_run_id }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      CATALOG_VERSION: ${{ inputs.catalog_version }}
+      CATALOG_SEQUENCE: ${{ inputs.catalog_sequence }}
+      PACK_NAME: open-english-wordnet-en-2026.1.zip
+    steps:
+      - name: Check out the application source and pinned trust key
+        uses: actions/checkout@v4
+
+      - name: Verify selected workflow run
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run view "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --json workflowName,status,conclusion,headBranch > "$RUNNER_TEMP/build-run.json"
+          python - <<'PY'
+          import json
+          import os
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "build-run.json"),
+                    "r", encoding="utf-8") as handle:
+              run = json.load(handle)
+          if run.get("workflowName") != "Build Open English WordNet 2026 data pack":
+              raise SystemExit("Selected run is not the OEWN 2026 data-pack workflow.")
+          if run.get("status") != "completed" or run.get("conclusion") != "success":
+              raise SystemExit("Selected OEWN build run did not complete successfully.")
+          if run.get("headBranch") != "main":
+              raise SystemExit("Only a successful build from main can be published.")
+          print("Verified successful OEWN data-pack build run.")
+          PY
+
+      - name: Download the validated build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: open-english-wordnet-en-2026.1
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/oewn-build
+
+      - name: Validate inputs, key pin, and artifact metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import re
+
+          from tools.catalog_signature import parse_rsa_public_key
+
+          tag = os.environ["RELEASE_TAG"]
+          version = os.environ["CATALOG_VERSION"]
+          sequence = os.environ["CATALOG_SEQUENCE"]
+          if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$", tag):
+              raise SystemExit("Release tag contains unsupported characters.")
+          if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,59}$", version):
+              raise SystemExit("Catalog version contains unsupported characters.")
+          if not sequence.isdigit() or int(sequence) < 1:
+              raise SystemExit("Catalog sequence must be a positive integer.")
+
+          public_key_path = "data/catalog-public.pem"
+          if not os.path.isfile(public_key_path) or os.path.islink(public_key_path):
+              raise SystemExit("Commit the production publisher public key at data/catalog-public.pem first.")
+          with open(public_key_path, "rb") as handle:
+              parse_rsa_public_key(handle.read())
+
+          artifact_dir = os.path.join(os.environ["RUNNER_TEMP"], "oewn-build")
+          pack_path = os.path.join(artifact_dir, "open-english-wordnet-en-2026.1.zip")
+          metadata_path = os.path.join(artifact_dir, "oewn-2026-pack-metadata.json")
+          report_path = os.path.join(artifact_dir, "oewn-2026-import-report.json")
+          for path in (pack_path, metadata_path, report_path):
+              if not os.path.isfile(path) or os.path.islink(path):
+                  raise SystemExit("Required build artifact file is missing: " + os.path.basename(path))
+
+          with open(metadata_path, "r", encoding="utf-8") as handle:
+              metadata = json.load(handle)
+          digest = hashlib.sha256()
+          with open(pack_path, "rb") as handle:
+              for block in iter(lambda: handle.read(1024 * 1024), b""):
+                  digest.update(block)
+          if metadata.get("pack_file") != os.path.basename(pack_path):
+              raise SystemExit("Pack metadata file name does not match the downloaded artifact.")
+          if metadata.get("pack_sha256") != digest.hexdigest():
+              raise SystemExit("Pack metadata SHA-256 does not match the downloaded pack.")
+          if metadata.get("pack_size_bytes") != os.path.getsize(pack_path):
+              raise SystemExit("Pack metadata size does not match the downloaded pack.")
+          if metadata.get("source_id") != "open-english-wordnet-2026":
+              raise SystemExit("Unexpected source ID in pack build metadata.")
+          if metadata.get("publication_status") != "build artifact only; not a public signed catalog release":
+              raise SystemExit("Build metadata does not identify an unpublished build artifact.")
+          print("Artifact metadata and pack hash verified:", digest.hexdigest())
+          PY
+
+      - name: Prepare the encrypted publisher key
+        shell: bash
+        env:
+          OPENLEXICON_CATALOG_PRIVATE_KEY: ${{ secrets.OPENLEXICON_CATALOG_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$OPENLEXICON_CATALOG_PRIVATE_KEY" ]; then
+            echo "Missing repository secret OPENLEXICON_CATALOG_PRIVATE_KEY." >&2
+            exit 1
+          fi
+          python - <<'PY'
+          import os
+          path = os.path.join(os.environ["RUNNER_TEMP"], "openlexicon-catalog-private.pem")
+          key = os.environ["OPENLEXICON_CATALOG_PRIVATE_KEY"]
+          descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+          with os.fdopen(descriptor, "w", encoding="ascii", newline="\n") as handle:
+              handle.write(key)
+              if not key.endswith("\n"):
+                  handle.write("\n")
+          print("Encrypted publisher key prepared in the temporary runner directory.")
+          PY
+
+      - name: Validate the pack and create the signed catalog
+        shell: bash
+        env:
+          OPENLEXICON_CATALOG_KEY_PASSPHRASE: ${{ secrets.OPENLEXICON_CATALOG_KEY_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          BUILD_DIR="$RUNNER_TEMP/oewn-build"
+          DIST_DIR="$RUNNER_TEMP/oewn-release"
+          mkdir -p "$DIST_DIR"
+          PACK="$BUILD_DIR/$PACK_NAME"
+          python tools/build_data_pack.py validate --pack "$PACK"
+          PACK_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$PACK_NAME"
+          python tools/build_pack_catalog.py \
+            --pack "$PACK" \
+            --url "$PACK_URL" \
+            --output "$DIST_DIR/catalog.json" \
+            --catalog-version "$CATALOG_VERSION" \
+            --catalog-sequence "$CATALOG_SEQUENCE"
+
+          PRIVATE_KEY="$RUNNER_TEMP/openlexicon-catalog-private.pem"
+          SIGN_ARGS=(
+            --catalog "$DIST_DIR/catalog.json"
+            --private-key "$PRIVATE_KEY"
+            --public-key data/catalog-public.pem
+            --output "$DIST_DIR/catalog.json.sig"
+          )
+          if [ -n "$OPENLEXICON_CATALOG_KEY_PASSPHRASE" ]; then
+            SIGN_ARGS+=(--passphrase-env OPENLEXICON_CATALOG_KEY_PASSPHRASE)
+          fi
+          python tools/sign_pack_catalog.py "${SIGN_ARGS[@]}"
+          python tools/verify_pack_catalog.py \
+            --catalog "$DIST_DIR/catalog.json" \
+            --signature "$DIST_DIR/catalog.json.sig" \
+            --public-key data/catalog-public.pem
+          cp "$PACK" "$DIST_DIR/$PACK_NAME"
+          cp "$BUILD_DIR/oewn-2026-import-report.json" "$DIST_DIR/"
+          cp "$BUILD_DIR/oewn-2026-pack-metadata.json" "$DIST_DIR/"
+          cat > "$DIST_DIR/release-notes.md" <<'EOF'
+          Open English WordNet 2026 core data pack (English-English).
+
+          The pack contains English lexical entries, definitions, senses, forms,
+          examples, pronunciations, synsets, and semantic relations. It does not
+          contain Arabic translations. The attached catalog is signed using
+          RSA-PSS/SHA-256 and must be verified against the public key pinned
+          in the OpenLexicon application.
+          EOF
+
+      - name: Create a GitHub prerelease with verified assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          DIST_DIR="$RUNNER_TEMP/oewn-release"
+          gh release create "$RELEASE_TAG" \
+            "$DIST_DIR/$PACK_NAME" \
+            "$DIST_DIR/catalog.json" \
+            "$DIST_DIR/catalog.json.sig" \
+            "$DIST_DIR/oewn-2026-import-report.json" \
+            "$DIST_DIR/oewn-2026-pack-metadata.json" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "OpenLexicon OEWN 2026.1 data pack" \
+            --notes-file "$DIST_DIR/release-notes.md" \
+            --target "$GITHUB_SHA" \
+            --prerelease
+
+      - name: Remove temporary private key
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/openlexicon-catalog-private.pem"

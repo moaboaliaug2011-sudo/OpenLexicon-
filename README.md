@@ -45,7 +45,7 @@ Then open http://127.0.0.1:8000/app/.
 - Search modes: exact, prefix, and contains.
 - Maximum global search result limit: 50.
 
-The browser UI communicates with the local server. Pack downloads use HTTPS, but the catalog must first be supplied at `data/catalog.json`. The catalog is currently unsigned: SHA-256 detects corruption but does not authenticate its publisher. Do not install from an unreviewed catalog. See `docs/PACK-RUNTIME.md`.
+The browser UI communicates with the local server. Pack downloads use HTTPS, and catalog-based installation requires a detached RSA-PSS/SHA-256 signature verified against `data/catalog-public.pem`. No production publisher key or public signed catalog has been published yet; a reviewed public key must be pinned before a release catalog can be used. See `docs/PACK-RUNTIME.md` and `docs/CATALOG-SIGNING.md`.
 
 ## Build and test the data engine
 
@@ -146,7 +146,7 @@ OpenLexicon keeps the original spelling and source text intact. Arabic lookup ig
 
 The sample entries are demonstration content, not copied from U-Dictionary, Oxford, Cambridge, Collins, or other proprietary dictionaries. Their data-license status is explicitly marked PENDING_REVIEW; do not redistribute them as an approved standalone dataset until reviewed.
 
-Third-party data must not be imported or redistributed until the exact release license, attribution, and share-alike conditions have been checked. The desktop app supports offline search across source-specific packs. Catalog-based installs now require a detached RSA-PSS/SHA-256 signature checked against a public key pinned with the app. A manual workflow is prepared to build the full Open English WordNet 2026 core pack, but it has not yet been run and no public pack/catalog release exists. See DATA-SOURCES.md, docs/DATA-ENGINE.md, docs/DATA-PACKS.md, docs/PACK-RUNTIME.md, docs/PACK-CATALOG.md, and docs/CATALOG-SIGNING.md. The MIT license for application code does not automatically apply to datasets or audio.
+Third-party data must not be imported or redistributed until the exact release license, attribution, and share-alike conditions have been checked. The desktop app supports offline search across source-specific packs. Catalog-based installs now require a detached RSA-PSS/SHA-256 signature checked against a public key pinned with the app. The full Open English WordNet 2026 core dataset has now been imported and validated in GitHub Actions. A validated 2026.1 pack build artifact exists (temporary 30-day retention); it is an English-English lexical resource without Arabic translations, not a public signed release. Publishing permanent release assets still requires a production publisher key and the matching public key pinned in the app. See DATA-SOURCES.md, docs/DATA-ENGINE.md, docs/DATA-PACKS.md, docs/PACK-RUNTIME.md, docs/PACK-CATALOG.md, and docs/CATALOG-SIGNING.md. The MIT license for application code does not automatically apply to datasets or audio.
 
 ## Project structure
 

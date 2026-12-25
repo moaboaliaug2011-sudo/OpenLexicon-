@@ -53,6 +53,6 @@ This workflow is a reproducible build path, not an automatic public release. It 
 
 - The catalog signer and RSA-PSS verifier are implemented; the app requires verified signatures for catalog-based installs.
 - A production publisher key pair has not been created or pinned yet. Do not use a test key as a production trust anchor.
-- The full WordNet pack build workflow is prepared, but the workflow has not yet been run and no full pack artifact has been validated.
+- The full OEWN 2026 import and 2026.1 data-pack build completed successfully; the ZIP passed the pack validator and is available as a temporary workflow artifact (run 51833734478, artifact 17866719801).
 - There is no public signed catalog or public OpenLexicon dictionary pack release yet.
 - FreeDict and Kaikki remain separate candidates with additional rights review before packaging.

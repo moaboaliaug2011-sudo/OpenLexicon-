@@ -60,7 +60,7 @@ python tools/sign_pack_catalog.py \\
   --output data/catalog.json.sig
 \`\`\`
 
-The signing command verifies the newly generated signature against the public key before writing the sidecar file. OpenSSL may prompt for the private-key passphrase.
+The signing command verifies the newly generated signature against the public key before writing the sidecar file. OpenSSL may prompt for the private-key passphrase. For automation, set the passphrase in an environment variable and pass only its name with `--passphrase-env`; the passphrase itself is not exposed in process arguments.
 
 Verify it independently:
 
@@ -79,4 +79,15 @@ The signed catalog contains \`catalog_sequence\`. The app stores the greatest ve
 
 This is local rollback protection, not a guarantee against someone who can modify or delete the application's local files. It also does not replace secure handling of the publisher's private key, release access controls, or review of the source licenses.
 
-No production public key or private signing key is committed in this repository yet. Until a publisher key is generated and the matching public key is pinned in an application release, there is intentionally no trusted public pack catalog.
+## Automated GitHub Release publishing
+
+The workflow `.github/workflows/publish-oewn-2026-release.yml` can publish a validated OEWN pack as a GitHub prerelease. Before running it:
+
+1. Generate the encrypted publisher key pair above.
+2. Commit only the public key as `data/catalog-public.pem` in an application release. The file must match the private key.
+3. Add repository Actions secret `OPENLEXICON_CATALOG_PRIVATE_KEY` containing the encrypted PEM private key. Add `OPENLEXICON_CATALOG_KEY_PASSPHRASE` as a separate Actions secret containing its passphrase.
+4. Run the build workflow, then run the publishing workflow with its successful build run ID, a new release tag, and a catalog sequence greater than every previously published sequence.
+
+The publishing workflow checks the selected build run, validates the downloaded ZIP and its metadata, creates the catalog using the future release-asset URL, signs and verifies the exact catalog bytes, and only then creates a prerelease with the pack, catalog, signature, and audit files. A failed signature check prevents release creation. It never prints or commits the private key. The current successful build run is `51833734478`.
+
+No production public key is pinned in the repository yet. Until the public key is committed and the private key is safely configured as Actions secrets, there is intentionally no trusted public catalog.

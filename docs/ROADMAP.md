@@ -54,7 +54,7 @@
 - [x] Import synsets, ILI identifiers, sense/synset relations, examples, forms, and IPA metadata
 - [x] Keep the WordNet source manifest and attribution notice with the importer
 - [x] Support limited trial imports, completion imports, and idempotent reruns
-- [ ] Run and review the full upstream 2026 dataset in a separate local data pack
+- [x] Run and validate the full upstream OEWN 2026 dataset in a separate source-specific data pack (136,018 entries; 107,535 synsets)
 - [x] Add schema v8 with persistent normalized import reports and bounded issue samples for WordNet, Kaikki, FreeDict, and Tatoeba
 - [x] Add JSON report export and recent import-history inspection
 - [x] Add a read-only local API and in-app report-history screen for reviewing import batches and sampled issues
@@ -89,7 +89,7 @@
 - [ ] Complete legal review for separate GPL-2.0-or-later FreeDict EN–AR and AR–EN packs and their relationship to the MIT application
 - [x] Add deterministic source-isolated ZIP pack builder and integrity validator (requires a prebuilt approved source DB)
 - [x] Add atomic creation and validation of empty schema-v11 source databases
-- [ ] Build full reproducible source-specific SQLite packs after their licenses are approved
+- [x] Build and validate the full OEWN 2026.1 source-specific pack; [ ] build other source-specific packs after separate license review
 - [x] Add a local catalog generator with validated HTTPS URLs, archive hashes, and duplicate pack identity checks
 - [ ] Publish a trusted public pack catalog and versioned release assets after source imports and legal review
 - [x] Implement local-catalog in-app download, archive size/SHA-256 verification, safe extraction, atomic installation, update, and removal
@@ -100,8 +100,8 @@
 - [x] Add monotonically increasing catalog sequence checks to reject rollback/reused sequence content
 - [x] Add a manual, checksum-pinned full Open English WordNet 2026 core import/validation/pack-build workflow
 - [ ] Generate and securely retain the production publisher private key; pin only its public key in an application release
-- [ ] Run and review the full WordNet workflow artifact, including import report, source isolation, and final pack checksum
-- [ ] Publish a trusted signed catalog and approved full dictionary release assets
+- [x] Run and review the OEWN 2026 workflow artifact, import report, source isolation, and final pack checksum (run 51833734478)
+- [ ] Publish a trusted signed catalog and permanent release assets after the production key is pinned; the prepared publishing workflow requires owner-configured Actions secrets
 - [ ] Add download progress, pause/resume, retry, and disk-space preflight
 
 ## Later

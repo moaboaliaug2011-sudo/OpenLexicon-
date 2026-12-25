@@ -113,7 +113,7 @@ class SqliteQualityValidationTests(unittest.TestCase):
     def test_accepts_valid_schema_v8_database(self):
         report = validate_database(self.database_path)
         self.assertTrue(report["valid"], report["errors"])
-        self.assertEqual(report["schema_version"], 10)
+        self.assertEqual(report["schema_version"], 11)
         self.assertEqual(report["counts"]["entries"], 1)
         self.assertEqual(report["counts"]["senses"], 1)
 
@@ -133,9 +133,10 @@ class SqliteQualityValidationTests(unittest.TestCase):
         entry_id = connection.execute("SELECT entry_id FROM entries").fetchone()[0]
         connection.execute(
             "INSERT INTO forms (form_id,entry_id,form,normalized_form,form_type,"
-            "grammatical_features_json,source_id,review_status) VALUES (?,?,?,?,?,?,?,?)",
+            "grammatical_features_json,source_id,review_status,normalized_search_text) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
             ("bad-form", entry_id, "ran", "ran", "inflection",
-             "not-json", "quality-test-source", "needs_review"))
+             "not-json", "quality-test-source", "needs_review", "ran"))
         connection.commit()
         connection.close()
         report = validate_database(self.database_path)
@@ -146,8 +147,10 @@ class SqliteQualityValidationTests(unittest.TestCase):
         connection = sqlite3.connect(self.database_path)
         connection.execute(
             "INSERT INTO entries (entry_id,language_code,lemma,normalized_lemma,"
-            "homograph_number,part_of_speech,source_id) VALUES (?,?,?,?,?,?,?)",
-            ("en-run-v-2", "en", "run", "run", 2, "verb", "quality-test-source"))
+            "homograph_number,part_of_speech,source_id,normalized_search_text) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            ("en-run-v-2", "en", "run", "run", 2, "verb",
+             "quality-test-source", "run"))
         connection.execute(
             "INSERT INTO entry_sources (entry_source_id,entry_id,source_id,review_status,is_primary) "
             "VALUES (?,?,?,?,?)",

@@ -8,7 +8,6 @@ marked approved in the database can be packaged.
 from __future__ import print_function
 
 import argparse
-import datetime
 import hashlib
 import json
 import os
@@ -57,11 +56,20 @@ def _safe_pack_name(value, label):
     return value
 
 
+def _quote_identifier(value):
+    return '"' + str(value).replace('"', '""') + '"'
+
+
 def _safe_archive_name(name):
-    if not isinstance(name, str) or not name or "\\" in name:
+    if (not isinstance(name, str) or not name or "\\" in name or
+            name.startswith("/") or name.endswith("/") or "//" in name or
+            re.match(r"^[A-Za-z]:", name)):
         raise ValueError("Unsafe archive path.")
+    raw_parts = name.split("/")
+    if any(part in ("", ".", "..") for part in raw_parts):
+        raise ValueError("Unsafe archive path: " + str(name))
     path = PurePosixPath(name)
-    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+    if path.is_absolute():
         raise ValueError("Unsafe archive path: " + str(name))
     return path.as_posix()
 
@@ -90,13 +98,14 @@ def _pack_sources(connection, source_id):
     mixed = []
     for table_row in tables:
         table = table_row["name"]
+        quoted_table = _quote_identifier(table)
         columns = set(row[1] for row in connection.execute(
-            "PRAGMA table_info({0})".format(table)))
+            "PRAGMA table_info({0})".format(quoted_table)))
         if "source_id" not in columns or table == "sources":
             continue
         other = connection.execute(
             "SELECT DISTINCT source_id FROM {0} "
-            "WHERE source_id IS NOT NULL AND source_id<>? LIMIT 3".format(table),
+            "WHERE source_id IS NOT NULL AND source_id<>? LIMIT 3".format(quoted_table),
             (source_id,)).fetchall()
         if other:
             mixed.append(table)
@@ -111,11 +120,12 @@ def _pack_sources(connection, source_id):
         "examples", "relations", "collocations", "synsets", "semantic_relations",
         "sense_relations", "bilingual_examples"
     ):
+        quoted_table = _quote_identifier(table)
         columns = set(row[1] for row in connection.execute(
-            "PRAGMA table_info({0})".format(table)))
+            "PRAGMA table_info({0})".format(quoted_table)))
         if "source_id" in columns:
             counts[table] = int(connection.execute(
-                "SELECT COUNT(*) FROM {0} WHERE source_id=?".format(table),
+                "SELECT COUNT(*) FROM {0} WHERE source_id=?".format(quoted_table),
                 (source_id,)).fetchone()[0])
     return source, counts
 
@@ -145,9 +155,9 @@ def _copy_file_to_temp(path, destination):
 def build_data_pack(database_path, output_path, source_id, pack_id,
                     pack_version, language_pair, minimum_app_version,
                     license_files, notice_files, compression_level=6):
-    """Create a signed-by-checksum, deterministic ZIP pack from an isolated DB."""
-    database_path = os.path.abspath(database_path)
-    output_path = os.path.abspath(output_path)
+    """Create a checksummed, deterministic ZIP pack from an isolated database."""
+    database_path = os.path.realpath(os.path.abspath(database_path))
+    output_path = os.path.realpath(os.path.abspath(output_path))
     if not os.path.isfile(database_path):
         raise IOError("Input SQLite database does not exist: " + database_path)
     if database_path == output_path:
@@ -266,14 +276,17 @@ def validate_data_pack(archive_path, max_uncompressed_bytes=DEFAULT_MAX_UNCOMPRE
         names = [info.filename for info in infos]
         if len(names) != len(set(names)):
             raise ValueError("Pack contains duplicate ZIP member names.")
+        if len(infos) > 256:
+            raise ValueError("Pack contains too many ZIP members.")
         total_size = 0
         for info in infos:
             _safe_archive_name(info.filename)
             if info.flag_bits & 0x1:
                 raise ValueError("Encrypted ZIP members are not supported.")
             mode = (info.external_attr >> 16) & 0xFFFF
-            if stat.S_ISLNK(mode):
-                raise ValueError("Symbolic links are not allowed in data packs.")
+            file_type = stat.S_IFMT(mode)
+            if file_type not in (0, stat.S_IFREG):
+                raise ValueError("Only regular files are allowed in data packs.")
             total_size += int(info.file_size)
             if total_size > int(max_uncompressed_bytes):
                 raise ValueError("Pack exceeds the configured uncompressed size limit.")
@@ -289,12 +302,17 @@ def validate_data_pack(archive_path, max_uncompressed_bytes=DEFAULT_MAX_UNCOMPRE
             raise ValueError("pack.json is not valid UTF-8 JSON: " + str(exc))
         if not isinstance(manifest, dict) or manifest.get("format_version") != 1:
             raise ValueError("Unsupported or invalid pack manifest.")
+        for field in ("pack_id", "pack_version", "language_pair", "minimum_app_version"):
+            if not isinstance(manifest.get(field), str) or not manifest[field].strip():
+                raise ValueError("Pack manifest is missing " + field + ".")
         if manifest.get("database_file") != "dictionary.sqlite":
             raise ValueError("Unsupported database file name in pack manifest.")
         source_list = manifest.get("sources")
         if not isinstance(source_list, list) or len(source_list) != 1:
             raise ValueError("A pack must declare exactly one source.")
         source = source_list[0]
+        if not isinstance(source, dict) or not source.get("source_id"):
+            raise ValueError("Pack source metadata is invalid.")
         if source.get("license_status") != "approved":
             raise ValueError("Pack source license is not approved.")
         if not source.get("license_id") or not source.get("license_url") or not source.get("attribution_text"):
@@ -303,10 +321,17 @@ def validate_data_pack(archive_path, max_uncompressed_bytes=DEFAULT_MAX_UNCOMPRE
             declared = manifest.get(key)
             if not isinstance(declared, list) or not declared:
                 raise ValueError("Pack manifest must declare non-empty " + key + ".")
+            expected_prefix = "LICENSES/" if key == "license_files" else "NOTICES/"
             for name in declared:
                 safe_name = _safe_archive_name(name)
+                if not safe_name.startswith(expected_prefix):
+                    raise ValueError("Pack manifest has an invalid path in " + key + ".")
                 if safe_name not in names:
                     raise ValueError("Pack manifest references missing file: " + safe_name)
+                if archive.getinfo(safe_name).file_size > 20 * 1024 * 1024:
+                    raise ValueError("License/notice file is too large: " + safe_name)
+                # Reading these small files verifies their ZIP CRC before the pack is accepted.
+                archive.read(safe_name)
 
         expected_hash = manifest.get("database_sha256")
         expected_size = manifest.get("database_size_bytes")
@@ -316,7 +341,7 @@ def validate_data_pack(archive_path, max_uncompressed_bytes=DEFAULT_MAX_UNCOMPRE
             raise ValueError("Pack database size does not match its manifest.")
 
         sums = archive.read("SHA256SUMS").decode("ascii", "strict").strip().split()
-        if len(sums) < 2 or sums[0] != expected_hash or sums[-1] != "dictionary.sqlite":
+        if len(sums) != 2 or sums[0] != expected_hash or sums[1] != "dictionary.sqlite":
             raise ValueError("SHA256SUMS does not agree with pack.json.")
 
         digest = hashlib.sha256()
@@ -343,8 +368,11 @@ def validate_data_pack(archive_path, max_uncompressed_bytes=DEFAULT_MAX_UNCOMPRE
                 registered, _ = _pack_sources(connection, source["source_id"])
             finally:
                 connection.close()
-            if registered["license_id"] != source["license_id"]:
-                raise ValueError("Pack source license ID differs from the SQLite source record.")
+            for key in ("source_id", "name", "dataset_version", "license_id",
+                        "license_url", "attribution_text", "license_status"):
+                if registered.get(key) != source.get(key):
+                    raise ValueError(
+                        "Pack source metadata field '{0}' differs from the SQLite source record.".format(key))
         finally:
             if os.path.exists(temp_path):
                 os.remove(temp_path)

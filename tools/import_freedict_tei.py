@@ -23,12 +23,14 @@ try:
         input_file_signature, load_import_checkpoint,
         save_import_checkpoint, clear_import_checkpoint
     )
+    from tools.arabic_normalization import normalize_search_text
 except ImportError:
     from import_reporting import build_import_report, persist_import_report, write_import_report
     from import_checkpoints import (
         input_file_signature, load_import_checkpoint,
         save_import_checkpoint, clear_import_checkpoint
     )
+    from arabic_normalization import normalize_search_text
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DATABASE = os.path.join(ROOT, "data", "openlexicon.sqlite")
@@ -184,9 +186,10 @@ def create_entry(connection, source_id, record_id, lemma, headword_language_code
     entry_id = "freedict-entry-" + stable_id(source_id, record_id, normalized)
     connection.execute(
         "INSERT OR IGNORE INTO entries "
-        "(entry_id,language_code,lemma,normalized_lemma,homograph_number,part_of_speech,source_id) "
-        "VALUES (?,?,?,?,?,?,?)",
-        (entry_id, headword_language_code, lemma, normalized, homograph, "other", source_id))
+        "(entry_id,language_code,lemma,normalized_lemma,homograph_number,part_of_speech,source_id,normalized_search_text) "
+        "VALUES (?,?,?,?,?,?,?,?)",
+        (entry_id, headword_language_code, lemma, normalized, homograph, "other", source_id,
+         normalize_search_text(lemma, headword_language_code)))
     source_link_id = "entry-source-" + stable_id(entry_id, source_id)
     connection.execute(
         "INSERT OR IGNORE INTO entry_sources "
@@ -217,9 +220,10 @@ def add_sense(connection, source_id, entry_id, record_id, sense, headword_langua
         translation_id = "freedict-trans-" + stable_id(source_id, sense_id, translation_ordinal, translated)
         translation_cursor = connection.execute(
             "INSERT OR IGNORE INTO translations "
-            "(translation_id,sense_id,language_code,text,nuance_note,source_id) "
-            "VALUES (?,?,?,?,?,?)",
+            "(translation_id,sense_id,language_code,text,normalized_search_text,nuance_note,source_id) "
+            "VALUES (?,?,?,?,?,?,?)",
             (translation_id, sense_id, translation_language_code, translated,
+             normalize_search_text(translated, translation_language_code),
              "Direct translation equivalent from the FreeDict TEI source.", source_id))
         if translation_cursor.rowcount:
             translations_inserted += 1
@@ -353,17 +357,19 @@ def import_freedict_tei(input_path, database_path=DEFAULT_DATABASE,
                                 form_id = "freedict-form-" + stable_id(source_id, record_id, variant_index, variant)
                                 connection.execute(
                                     "INSERT OR IGNORE INTO forms "
-                                    "(form_id,entry_id,form,normalized_form,form_type,grammatical_features_json,source_id,source_record_id,review_status) "
-                                    "VALUES (?,?,?,?,?,?,?,?,?)",
+                                    "(form_id,entry_id,form,normalized_form,form_type,grammatical_features_json,source_id,source_record_id,review_status,normalized_search_text) "
+                                    "VALUES (?,?,?,?,?,?,?,?,?,?)",
                                     (form_id, entry_id, variant, normalize(variant), "variant", "{}",
-                                     source_id, record_id, "needs_review"))
+                                     source_id, record_id, "needs_review",
+                                     normalize_search_text(variant, headword_language_code)))
                         lemma_form_id = "freedict-form-" + stable_id(source_id, record_id, "lemma", parsed["lemma"])
                         connection.execute(
                             "INSERT OR IGNORE INTO forms "
-                            "(form_id,entry_id,form,normalized_form,form_type,grammatical_features_json,source_id,source_record_id,review_status) "
-                            "VALUES (?,?,?,?,?,?,?,?,?)",
+                            "(form_id,entry_id,form,normalized_form,form_type,grammatical_features_json,source_id,source_record_id,review_status,normalized_search_text) "
+                            "VALUES (?,?,?,?,?,?,?,?,?,?)",
                             (lemma_form_id, entry_id, parsed["lemma"], normalize(parsed["lemma"]),
-                             "lemma", "{}", source_id, record_id, "needs_review"))
+                             "lemma", "{}", source_id, record_id, "needs_review",
+                             normalize_search_text(parsed["lemma"], headword_language_code)))
                         for sense in parsed["senses"]:
                             stats["senses_seen"] += 1
                             sense_added, translations_added = add_sense(

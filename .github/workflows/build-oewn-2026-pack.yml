@@ -1,6 +1,10 @@
 name: Build Open English WordNet 2026 data pack
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-oewn-2026-pack.yml"
   workflow_dispatch:
     inputs:
       commit_every:

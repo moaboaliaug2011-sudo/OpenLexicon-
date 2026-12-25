@@ -148,6 +148,10 @@ class KaikkiImporterTests(unittest.TestCase):
         entry_translations = db.execute(
             "SELECT text, nuance_note FROM entry_translations WHERE entry_id=?", (entry_id,)).fetchall()
         self.assertEqual([row["text"] for row in entry_translations], ["بنك"])
+        self.assertEqual(db.execute(
+            "SELECT normalized_search_text FROM entry_translations "
+            "WHERE entry_id=? AND language_code='ar'", (entry_id,)
+        ).fetchone()[0], "بنك")
         self.assertEqual(entry_translations[0]["nuance_note"],
                          "Note: General entry-level translation")
         sense_translations = db.execute(
@@ -168,7 +172,7 @@ class KaikkiImporterTests(unittest.TestCase):
 
     def test_search_and_entry_payload_include_entry_level_translation(self):
         import_kaikki_jsonl(self.input_path, self.database, self.manifest)
-        result = search_database(self.database, "بنك", "exact")
+        result = search_database(self.database, "بَنْك", "exact")
         self.assertGreaterEqual(result["total"], 1)
         bank = next(item for item in result["results"] if item["word"] == "bank")
         self.assertEqual(bank["entry_translations"][0]["text"], "بنك")

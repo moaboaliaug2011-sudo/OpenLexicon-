@@ -11,7 +11,7 @@ from collections import defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DATABASE = os.path.join(ROOT, "data", "openlexicon.sqlite")
-EXPECTED_SCHEMA_VERSION = 10
+EXPECTED_SCHEMA_VERSION = 11
 EXPECTED_TABLES = set((
     "sources", "entries", "pronunciations", "senses", "translations", "examples",
     "relations", "collocations", "tags", "sense_tags", "import_runs",
@@ -28,19 +28,23 @@ EXPECTED_TABLES = set((
 REQUIRED_COLUMNS = {
     "sources": ("source_id", "name", "license_id", "license_status"),
     "entries": ("entry_id", "language_code", "lemma", "normalized_lemma",
-                "homograph_number", "part_of_speech", "source_id"),
+                "homograph_number", "part_of_speech", "source_id",
+                "normalized_search_text"),
     "senses": ("sense_id", "entry_id", "sense_number", "part_of_speech",
                "definition", "definition_language", "source_id"),
-    "translations": ("translation_id", "sense_id", "language_code", "text", "source_id"),
+    "translations": ("translation_id", "sense_id", "language_code", "text", "source_id",
+                     "normalized_search_text"),
     "examples": ("example_id", "sense_id", "sentence", "sentence_language", "source_id"),
     "forms": ("form_id", "entry_id", "form", "normalized_form",
-              "grammatical_features_json", "source_id"),
+              "grammatical_features_json", "source_id", "normalized_search_text"),
     "record_provenance": ("provenance_id", "record_type", "record_id", "source_id", "review_status"),
     "import_batch_reports": ("batch_id", "report_version", "report_json", "created_at"),
     "import_batch_issues": ("issue_id", "batch_id", "severity", "issue_code", "message", "created_at"),
     "import_checkpoints": ("checkpoint_id", "importer_name", "source_id", "dataset_version",
                            "phase", "input_signature", "cursor_value", "status",
                            "state_json", "updated_at"),
+    "entry_translations": ("entry_translation_id", "entry_id", "language_code", "text",
+                           "source_id", "normalized_search_text"),
     "wordnet_pending_senses": ("stage_key", "external_sense_id", "entry_id", "synset_external_id"),
     "wordnet_pending_sense_relations": ("stage_key", "source_external_id", "target_external_id", "relation_type"),
     "wordnet_pending_examples": ("stage_key", "owner_type", "owner_external_id", "ordinal", "sentence"),
@@ -169,6 +173,10 @@ def validate_database(database_path, expected_schema=EXPECTED_SCHEMA_VERSION):
             ("entries", "language_code", "Entry language codes"),
             ("entries", "lemma", "Entry lemmas"),
             ("entries", "normalized_lemma", "Normalized entry lemmas"),
+            ("entries", "normalized_search_text", "Entry search keys"),
+            ("forms", "normalized_search_text", "Form search keys"),
+            ("translations", "normalized_search_text", "Translation search keys"),
+            ("entry_translations", "normalized_search_text", "Entry translation search keys"),
             ("senses", "sense_id", "Sense IDs"),
             ("senses", "definition_language", "Sense definition languages"),
             ("translations", "text", "Translation texts"),

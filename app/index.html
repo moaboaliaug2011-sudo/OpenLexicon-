@@ -92,6 +92,9 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
 .report-issue.warning{color:#f0d69b}
 .report-issue.error{color:#ffb4b4}
 .report-error{margin-top:10px;border-right:2px solid #c36d75;padding:7px 10px;background:#361e2a;color:#ffd0d0;border-radius:7px;font-size:12px;line-height:1.7}
+.pack-warning{border-right:2px solid #9b804b;padding:10px 12px;background:#2c281f;color:#e9d7aa;border-radius:7px;font-size:12px;line-height:1.8}
+.pack-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.pack-actions button:disabled{opacity:.55;cursor:wait}
 @media(max-width:600px){.shell{padding:18px 13px 38px}.topline{margin-bottom:18px}.hero{padding:16px 6px}.searchbox{margin-top:20px}.searchrow input{font-size:15px;padding:12px 9px}.primary{padding:0 15px}.controls{align-items:flex-start;flex-direction:column}.toolbar{align-items:flex-start}.entry{padding:16px}.word{font-size:23px}.hint{display:none}}
 </style>
 </head>
@@ -135,6 +138,7 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
     <div class="tabs">
       <button class="tab active" id="allTab" type="button">كل النتائج</button>
       <button class="tab" id="favoritesTab" type="button">★ المفضلة</button>
+      <button class="tab" id="packsTab" type="button">حزم القواميس</button>
       <button class="tab" id="reportsTab" type="button">سجل الاستيراد</button>
     </div>
     <div class="resultcount" id="resultCount"></div>
@@ -142,6 +146,24 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
 
   <section class="results" id="results" aria-live="polite">
     <div class="empty"><strong>جارٍ تجهيز القاموس</strong>نحمّل الكلمات والمعاني من قاعدة البيانات المحلية.</div>
+  </section>
+
+  <section class="report-panel" id="packsPanel" hidden aria-live="polite">
+    <div class="report-toolbar">
+      <div>
+        <h2>حزم القواميس</h2>
+        <p class="report-intro">ثبّت القواميس بصورة مستقلة، وحدّثها أو أزلها دون إعادة تثبيت التطبيق. تعمل الحزم المثبتة محليًا دون اتصال.</p>
+      </div>
+      <button class="iconbtn" id="refreshPacks" type="button">تحديث</button>
+    </div>
+    <div class="pack-warning" id="packCatalogNotice">
+      لم يُحمّل كتالوج الحزم بعد. يجب وضع catalog.json داخل مجلد data حتى تظهر الحزم المتاحة.
+      الكتالوج المحلي غير موقّع حاليًا؛ بصمة SHA-256 تكشف تلف التنزيل لكنها لا تثبت هوية ناشره.
+      ثبّت حزمًا من كتالوج تثق بمصدره فقط.
+    </div>
+    <div class="report-list" id="packList">
+      <div class="empty"><strong>لم تُحمّل الحزم بعد</strong>افتح هذه الشاشة لتحديث قائمة الحزم.</div>
+    </div>
   </section>
 
   <section class="report-panel" id="reportsPanel" hidden aria-live="polite">
@@ -172,9 +194,13 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
   var allTab = document.getElementById("allTab");
   var favoritesTab = document.getElementById("favoritesTab");
   var reportsTab = document.getElementById("reportsTab");
+  var packsTab = document.getElementById("packsTab");
   var searchBoxNode = document.querySelector(".searchbox");
   var reportsPanel = document.getElementById("reportsPanel");
+  var packsPanel = document.getElementById("packsPanel");
   var reportListNode = document.getElementById("reportList");
+  var packListNode = document.getElementById("packList");
+  var packCatalogNotice = document.getElementById("packCatalogNotice");
   var currentResults = [];
   var currentTab = "all";
   var favorites = {};
@@ -184,6 +210,12 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
   } catch (ignore) {
     favorites = {};
   }
+  Object.keys(favorites).forEach(function (key) {
+    if (key.indexOf(":") === -1) {
+      favorites["base:" + key] = favorites[key];
+      delete favorites[key];
+    }
+  });
 
   function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, function (character) {
@@ -202,6 +234,23 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
     });
   }
 
+  function postApi(url, payload) {
+    return fetch(url, {
+      method: "POST",
+      headers: {"Accept": "application/json", "Content-Type": "application/json"},
+      body: JSON.stringify(payload)
+    }).then(function (response) {
+      return response.json().then(function (body) {
+        if (!response.ok) throw new Error(body.error || "تعذر تنفيذ العملية");
+        return body;
+      });
+    });
+  }
+
+  function favoriteKey(entry) {
+    return (entry.pack_id || "base") + ":" + entry.entry_id;
+  }
+
   function setStatus(online, message) {
     statusNode.textContent = message;
     dotNode.style.background = online ? "var(--ok)" : "#e58d8d";
@@ -213,7 +262,8 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
       statsNode.innerHTML =
         '<span class="stat">الكلمات <strong>' + data.entries + '</strong></span>' +
         '<span class="stat">المعاني <strong>' + data.senses + '</strong></span>' +
-        '<span class="stat">المصادر <strong>' + data.sources + '</strong></span>';
+        '<span class="stat">المصادر <strong>' + data.sources + '</strong></span>' +
+        (data.installed_packs ? '<span class="stat">الحزم المثبتة <strong>' + data.installed_packs + '</strong></span>' : '');
       setStatus(true, "قاعدة البيانات متصلة");
     }).catch(function (error) {
       setStatus(false, "قاعدة البيانات غير متاحة");
@@ -356,9 +406,11 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
     allTab.classList.toggle("active", tab === "all");
     favoritesTab.classList.toggle("active", tab === "favorites");
     reportsTab.classList.remove("active");
+    packsTab.classList.remove("active");
     searchBoxNode.hidden = false;
     resultsNode.hidden = false;
     reportsPanel.hidden = true;
+    packsPanel.hidden = true;
     if (tab === "all") performSearch();
     else loadFavoriteEntries();
   }
@@ -367,11 +419,105 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
     currentTab = "reports";
     allTab.classList.remove("active");
     favoritesTab.classList.remove("active");
+    packsTab.classList.remove("active");
     reportsTab.classList.add("active");
     searchBoxNode.hidden = true;
     resultsNode.hidden = true;
+    packsPanel.hidden = true;
     reportsPanel.hidden = false;
     loadImportReports();
+  }
+
+  function activatePacksTab() {
+    currentTab = "packs";
+    allTab.classList.remove("active");
+    favoritesTab.classList.remove("active");
+    reportsTab.classList.remove("active");
+    packsTab.classList.add("active");
+    searchBoxNode.hidden = true;
+    resultsNode.hidden = true;
+    reportsPanel.hidden = true;
+    packsPanel.hidden = false;
+    loadPacks();
+  }
+
+  function formatBytes(value) {
+    if (typeof value !== "number" || !isFinite(value) || value < 0) return "الحجم غير محدد";
+    if (value < 1024 * 1024) return Math.round(value / 1024) + " KB";
+    return (value / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  function packStatusLabel(status) {
+    var labels = {
+      installed: "مثبّت",
+      update_available: "يتوفر تحديث",
+      not_installed: "غير مثبّت",
+      installed_not_in_catalog: "مثبّت · غير موجود في الكتالوج",
+      broken: "ملفات الحزمة غير سليمة"
+    };
+    return labels[status] || status;
+  }
+
+  function renderPack(pack) {
+    var statusClass = pack.status === "installed" ? "completed" :
+      (pack.status === "update_available" ? "completed_partial" : "");
+    var meta = [
+      pack.pack_id + " · الإصدار " + pack.pack_version,
+      pack.language_pair || "",
+      formatBytes(pack.archive_size_bytes),
+      pack.license_id ? "الترخيص: " + pack.license_id : ""
+    ].filter(Boolean).join(" · ");
+    var action = "";
+    if (pack.status === "installed" || pack.status === "installed_not_in_catalog" ||
+        pack.status === "broken") {
+      action = '<button type="button" class="iconbtn" data-pack-action="uninstall" data-pack-id="' +
+        escapeHtml(pack.pack_id) + '">' +
+        (pack.status === "broken" ? "إزالة الحزمة التالفة" : "إزالة الحزمة") + '</button>';
+    } else {
+      action = '<button type="button" class="iconbtn" data-pack-action="install" data-pack-id="' +
+        escapeHtml(pack.pack_id) + '" data-pack-version="' + escapeHtml(pack.pack_version) +
+        '">' + (pack.status === "update_available" ? "تثبيت التحديث" : "تنزيل وتثبيت") + '</button>';
+      if (pack.installed_version) {
+        action += '<span class="report-meta">الإصدار الحالي: ' +
+          escapeHtml(pack.installed_version) + ' — سيظل محفوظًا حتى ينجح التحديث.</span>';
+      }
+    }
+    var sourceLink = pack.license_id ?
+      ' · معرف الترخيص: ' + escapeHtml(pack.license_id) : "";
+    return '<article class="report-card">' +
+      '<div class="report-card-head"><div>' +
+      '<div class="report-name">' + escapeHtml(pack.source_name || pack.pack_id) + '</div>' +
+      '<div class="report-meta">' + escapeHtml(meta) + sourceLink + '</div></div>' +
+      '<span class="report-status ' + statusClass + '">' +
+      escapeHtml(packStatusLabel(pack.status)) + '</span></div>' +
+      '<div class="report-meta">عدد الكلمات: ' +
+      escapeHtml(pack.record_counts && pack.record_counts.entries != null ?
+        Number(pack.record_counts.entries).toLocaleString("en-US") : "غير محدد") +
+      '</div><div class="pack-actions">' + action + '</div></article>';
+  }
+
+  function loadPacks() {
+    packListNode.innerHTML =
+      '<div class="empty"><strong>جارٍ تحميل الحزم</strong>نقرأ الكتالوج والحزم المثبتة...</div>';
+    api("/api/packs").then(function (data) {
+      packCatalogNotice.textContent = data.catalog_available ?
+        ("تم تحميل الكتالوج المحلي " + data.catalog_version +
+          ". تنبيه: هذا الكتالوج غير موقّع؛ SHA-256 يتحقق من سلامة الملف فقط ولا يثبت هوية ناشره. لا تثبّت إلا من مصدر تثق به.") :
+        "لم نعثر على data/catalog.json. لا توجد حزم عامة منشورة في المشروع حاليًا؛ عند تجهيز كتالوج موثوق ضعه بهذا المسار لإظهار الحزم هنا. الكتالوج غير موقّع، وSHA-256 لا يثبت هوية الناشر.";
+      var packs = data.packs || [];
+      if (!packs.length) {
+        packListNode.innerHTML =
+          '<div class="empty"><strong>لا توجد حزم متاحة</strong>' +
+          (data.catalog_available ? "الكتالوج الحالي لا يحتوي حزمًا." :
+            "لم يتم تجهيز كتالوج حزم بعد. القاموس الأساسي يظل متاحًا.") +
+          '</div>';
+        return;
+      }
+      packListNode.innerHTML = packs.map(renderPack).join("");
+    }).catch(function (error) {
+      packListNode.innerHTML = '<div class="empty"><strong>تعذر تحميل الحزم</strong>' +
+        escapeHtml(error.message) + '</div>';
+    });
   }
 
   function renderRelationGroup(relations, type, title) {
@@ -490,7 +636,8 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
   }
 
   function renderEntry(entry) {
-    var favorite = !!favorites[entry.entry_id];
+    var entryFavoriteKey = favoriteKey(entry);
+    var favorite = !!favorites[entryFavoriteKey];
     var pronunciation = entry.pronunciations.map(function (item) {
       return item.ipa + (item.variety && item.variety !== "unspecified" ? " · " + item.variety : "");
     }).join(" | ");
@@ -551,9 +698,12 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
       escapeHtml(entry.word) + '</div>' +
       '<div class="entrymeta">' + escapeHtml(languageLabel(entry.language)) + ' · ' +
       escapeHtml(partOfSpeechLabel(entry.part_of_speech)) +
-      (pronunciation ? ' · ' + escapeHtml(pronunciation) : '') + '</div></div>' +
+      (pronunciation ? ' · ' + escapeHtml(pronunciation) : '') +
+      ' · القاموس: ' + escapeHtml(entry.pack_name || "القاموس الأساسي") +
+      (entry.pack_version ? ' · ' + escapeHtml(entry.pack_version) : '') +
+      '</div></div>' +
       '<button type="button" class="iconbtn ' + (favorite ? 'saved' : '') +
-      '" data-favorite="' + escapeHtml(entry.entry_id) + '" aria-pressed="' + favorite + '">' +
+      '" data-favorite="' + escapeHtml(entryFavoriteKey) + '" aria-pressed="' + favorite + '">' +
       (favorite ? "★ محفوظة" : "☆ حفظ") + '</button></div>' +
       formsBlock + entryTranslationsBlock + entryRelationsBlock + entryEtymologiesBlock +
       bilingualExamplesBlock + entry.senses.map(renderSense).join("") + '</article>';
@@ -568,7 +718,7 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
   function renderResults() {
     var items = currentResults;
     if (currentTab === "favorites") {
-      items = items.filter(function (entry) { return !!favorites[entry.entry_id]; });
+      items = items.filter(function (entry) { return !!favorites[favoriteKey(entry)]; });
     }
     if (!items.length) {
       showMessage(currentTab === "favorites" ? "لا توجد كلمات محفوظة في النتائج الحالية" : "لا توجد نتائج", 
@@ -602,8 +752,13 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
       return;
     }
     resultsNode.innerHTML = '<div class="empty"><strong>جارٍ تحميل المفضلة</strong>نسترجع الكلمات المحفوظة من قاعدة البيانات...</div>';
-    Promise.all(ids.map(function (id) {
-      return api("/api/entry?id=" + encodeURIComponent(id)).catch(function () { return null; });
+    Promise.all(ids.map(function (key) {
+      var separator = key.indexOf(":");
+      var packId = key.slice(0, separator);
+      var entryId = key.slice(separator + 1);
+      var url = "/api/entry?id=" + encodeURIComponent(entryId);
+      if (packId !== "base") url += "&pack_id=" + encodeURIComponent(packId);
+      return api(url).catch(function () { return null; });
     })).then(function (entries) {
       currentResults = entries.filter(function (entry) { return !!entry; });
       renderResults();
@@ -632,6 +787,31 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
   });
   reportsTab.addEventListener("click", activateReportsTab);
   document.getElementById("refreshReports").addEventListener("click", loadImportReports);
+  packsTab.addEventListener("click", activatePacksTab);
+  document.getElementById("refreshPacks").addEventListener("click", loadPacks);
+
+  packListNode.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-pack-action]");
+    if (!button) return;
+    var action = button.getAttribute("data-pack-action");
+    var packId = button.getAttribute("data-pack-id");
+    var packVersion = button.getAttribute("data-pack-version");
+    button.disabled = true;
+    button.textContent = action === "install" ? "جارٍ التنزيل والتحقق..." : "جارٍ الإزالة...";
+    var request = action === "install" ?
+      postApi("/api/packs/install", {pack_id: packId, pack_version: packVersion}) :
+      postApi("/api/packs/uninstall", {pack_id: packId});
+    request.then(function () {
+      loadPacks();
+      loadStats();
+      if (currentTab === "all") performSearch();
+      if (currentTab === "favorites") loadFavoriteEntries();
+    }).catch(function (error) {
+      button.disabled = false;
+      button.textContent = action === "install" ? "إعادة المحاولة" : "تعذر الإزالة";
+      packCatalogNotice.textContent = error.message;
+    });
+  });
 
   resultsNode.addEventListener("click", function (event) {
     var favoriteButton = event.target.closest("[data-favorite]");
@@ -648,6 +828,12 @@ h1{font-size:clamp(29px,5vw,43px);margin:10px 0 8px;line-height:1.2}
       currentTab = "all";
       allTab.classList.add("active");
       favoritesTab.classList.remove("active");
+      reportsTab.classList.remove("active");
+      packsTab.classList.remove("active");
+      reportsPanel.hidden = true;
+      packsPanel.hidden = true;
+      searchBoxNode.hidden = false;
+      resultsNode.hidden = false;
       performSearch();
     }
   });

@@ -34,14 +34,18 @@ Then open http://127.0.0.1:8000/app/.
 
 ## Local API
 
-- GET /api/health: database status and entry/sense/source counts.
-- GET /api/search?q=run&mode=contains&limit=30: searches headwords, Arabic translations, and definitions.
-- GET /api/entry?id=en-run: fetches a saved entry by its local ID.
-- GET /api/import-reports?limit=20: read-only history of recent import batches, including normalized counts and sampled issues (limit 1–100).
+- GET /api/health: aggregate counts across the base database and active packs.
+- GET /api/search?q=run&mode=contains&limit=30: searches the base dictionary and every active pack.
+- GET /api/entry?id=en-run: fetches an entry from the base database.
+- GET /api/entry?id=en-run&pack_id=english-arabic-core: fetches an entry from a specific installed pack.
+- GET /api/packs: lists locally catalogued and installed packs.
+- POST /api/packs/install: installs a catalogued pack using its `pack_id` and `pack_version`.
+- POST /api/packs/uninstall: removes an installed pack by `pack_id`.
+- GET /api/import-reports?limit=20: read-only history of recent import batches, including counts and sampled issues (limit 1–100).
 - Search modes: exact, prefix, and contains.
-- Maximum search result limit: 50.
+- Maximum global search result limit: 50.
 
-The API is read-only. The browser UI sends requests to the local server; it does not access a remote service.
+The browser UI communicates with the local server. Pack downloads use HTTPS, but the catalog must first be supplied at `data/catalog.json`. The catalog is currently unsigned: SHA-256 detects corruption but does not authenticate its publisher. Do not install from an unreviewed catalog. See `docs/PACK-RUNTIME.md`.
 
 ## Build and test the data engine
 
@@ -129,7 +133,9 @@ Remove `--max-entries 1000` to complete that direction. The Arabic-English sourc
 - General bilingual Tatoeba examples with per-contributor attribution and license links.
 - Entry-level translations, etymologies, and word-level relations kept separate from sense-specific data.
 - Sense-specific synonyms, antonyms, collocations, and usage labels.
-- Local favorites stored in the browser and independently retrievable.
+- Local favorites stored in the browser with pack-aware keys, so identical entry IDs from different dictionaries remain separate.
+- In-app desktop pack screen for catalogued downloads, installation, updates, and removal.
+- Search over the base database and all active offline packs.
 - Responsive interface.
 - Local import-history screen for reviewing past importer runs, counters, and bounded issue samples.
 - Local SQLite API, with no remote dependencies.
@@ -140,16 +146,16 @@ OpenLexicon keeps the original spelling and source text intact. Arabic lookup ig
 
 The sample entries are demonstration content, not copied from U-Dictionary, Oxford, Cambridge, Collins, or other proprietary dictionaries. Their data-license status is explicitly marked PENDING_REVIEW; do not redistribute them as an approved standalone dataset until reviewed.
 
-Third-party data must not be imported until the exact release license, attribution, and share-alike conditions have been checked. See DATA-SOURCES.md, docs/DATA-ENGINE.md, and the planned in-app offline pack design in docs/DATA-PACKS.md. The MIT license for application code does not automatically apply to datasets or audio.
+Third-party data must not be imported or redistributed until the exact release license, attribution, and share-alike conditions have been checked. The desktop app now supports local-catalog data-pack installation and offline search; no approved full dictionary pack or public catalog is released yet. See DATA-SOURCES.md, docs/DATA-ENGINE.md, docs/DATA-PACKS.md, and docs/PACK-RUNTIME.md. The MIT license for application code does not automatically apply to datasets or audio.
 
 ## Project structure
 
 - app/: web application
 - data/: demo entries and source manifest
 - schema/: normalized SQLite schema
-- tools/: dataset validation and importer
-- tests/: importer and API tests
+- tools/: dataset validation, importers, pack builder, catalog generator, and pack runtime
+- tests/: importer, pack installation, and API tests
 - docs/: architecture and data-engine notes
-- server.py: local server and read-only API
+- server.py: local server, dictionary search API, and data-pack management API
 
 Contributions are welcome. Read CONTRIBUTING.md before submitting code or data. See README_AR.md for Arabic documentation and docs/ROADMAP.md for planned work.

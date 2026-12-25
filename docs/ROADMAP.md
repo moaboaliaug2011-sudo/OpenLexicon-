@@ -92,8 +92,12 @@
 - [ ] Build full reproducible source-specific SQLite packs after their licenses are approved
 - [x] Add a local catalog generator with validated HTTPS URLs, archive hashes, and duplicate pack identity checks
 - [ ] Publish a trusted public pack catalog and versioned release assets after source imports and legal review
-- [ ] Implement in-app download, checksum verification, safe installation, update, and removal
-- [ ] Implement runtime search across installed source packs
+- [x] Implement local-catalog in-app download, archive size/SHA-256 verification, safe extraction, atomic installation, update, and removal
+- [x] Implement runtime search across the base dictionary and active installed source packs
+- [x] Preserve pack identity in search results, entry retrieval, and browser favorites to prevent cross-dictionary ID collisions
+- [ ] Sign catalogs and pin a publisher verification key before publishing a public catalog
+- [ ] Publish a trusted catalog and approved full dictionary release assets
+- [ ] Add download progress, pause/resume, retry, and disk-space preflight
 
 ## Later
 - [ ] Licensed pronunciation audio with item-level provenance

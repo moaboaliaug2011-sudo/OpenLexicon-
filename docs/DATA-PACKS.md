@@ -59,18 +59,19 @@ The Kaikki/Wiktionary manifest currently remains pending_review. Do not publish 
 
 ## Safe installation and updates
 
-The future in-app installer should:
-1. Fetch a small, versioned catalog over HTTPS.
-2. Show the user the size and required free storage before starting.
-3. Download to a temporary file and support retry/resume where the host permits it.
-4. Verify the SHA-256 checksum from a trusted catalog or signed manifest.
-5. Validate archive paths, file sizes, SQLite integrity (PRAGMA quick_check), foreign keys, and schema compatibility.
-6. Install by atomic rename only after every check passes.
-7. Keep the previous working pack until the replacement is valid.
-8. Allow uninstalling a pack without deleting favorites or user-created vocabulary.
-9. Display source attribution and license notices inside the application.
+The current desktop installer implements a first safe local-catalog workflow:
+1. Read the reviewed catalog from `data/catalog.json`; the app does not silently fetch a catalog from an unknown endpoint.
+2. Accept install requests only for a catalogued `pack_id` and `pack_version`; the browser cannot submit an arbitrary URL.
+3. Download over HTTPS to a temporary file, enforce the catalogued byte size, and verify the archive SHA-256.
+4. Validate ZIP paths, file types, source/license metadata, database SHA-256, SQLite integrity, foreign keys, and schema compatibility.
+5. Reject undeclared archive members and extract only manifest-declared data, license, and notice files.
+6. Activate the new version through a staging directory and atomic rename, then atomically update the installed registry.
+7. Retain the previous version on disk until the update has been activated successfully.
+8. Remove a pack from the active registry before deleting its version folders. Browser favorites use a composite pack/entry key and are not deleted by pack removal.
 
 Never execute code from a dictionary pack. Packs are data only.
+
+**Important trust limitation:** the local catalog is not signed yet. Its SHA-256 values detect corruption but do not authenticate the catalog publisher. Only install from a catalog whose origin and contents have been independently reviewed. A signed catalog and pinned verification key are still required before a public catalog should be trusted.
 
 ## Online and offline behavior
 
@@ -89,7 +90,10 @@ Implemented now:
 - A local catalog generator in `tools/build_pack_catalog.py` that validates packs, requires HTTPS URLs, records archive and database SHA-256 hashes, and rejects duplicate pack IDs/versions.
 - A format reference for catalog version 1 in `docs/PACK-CATALOG.md`.
 - Pack validation for archive paths, license approval, SHA-256, SQLite integrity, foreign keys, schema compatibility, and source isolation.
-- Synthetic tests for pack building, deterministic archives, pending-license rejection, mixed-source rejection, and checksum tampering.
+- An in-app desktop pack manager backed by a locally supplied catalog, HTTPS archive download, size/hash checks, safe extraction, atomic activation, update, and uninstall.
+- Runtime search across active pack databases. Results carry their pack identity so matching entry IDs from separate dictionaries do not collide.
+- Composite browser-favorite keys that preserve saved words from different packs independently.
+- Synthetic tests for pack building, catalog validation, installation/update/uninstall, archive tampering, unexpected ZIP members, and cross-database ID collisions.
 
 The pack builder accepts an already-imported SQLite database containing exactly one approved source. Use `tools/create_empty_database.py` to create a fresh schema-v11 database before importing a single source into it. This avoids mixing it with the demo source or other dictionaries. The database creator refuses to overwrite an existing path. The pack builder does not download upstream dumps, isolate mixed-source databases automatically, or decide whether a license is compatible with a distribution plan. Example:
 
@@ -105,9 +109,10 @@ python tools\\build_data_pack.py validate --pack "C:\\Dictionaries\\english-arab
 ```
 
 Not implemented yet:
-- A public catalog endpoint or release assets containing approved full dictionary packs.
-- A signed catalog or public release workflow. The local catalog generator emits integrity hashes but does not digitally sign the catalog.
-- A desktop/mobile in-app pack manager, download progress, checksum verification from a trusted catalog, installation, update, or pack removal.
-- A final multi-database runtime for enabling and disabling independently licensed packs.
+- Full upstream imports and source-specific legal review; no public dictionary pack is included or released.
+- A signed catalog and pinned publisher-verification key. Until then, SHA-256 is an integrity check only, not publisher authentication.
+- Public catalog hosting, versioned release assets, automatic catalog refresh, and a mobile pack manager.
+- Download progress, pause/resume, automatic retry, free-space preflight, and an in-app viewer for each pack's license/notice files.
+- Cross-source record deduplication, homograph merging, and advanced global ranking across multiple databases.
 
-Do not build or publish a public pack from any source whose license status is not approved or from a database containing mixed sources. Full source imports and legal reviews remain separate prerequisites. The mobile application can use the same pack format as desktop once the catalog and runtime are implemented.
+The local desktop runtime expects a reviewed catalog at `data/catalog.json`. Details and API routes are documented in `docs/PACK-RUNTIME.md`. Do not build or publish a public pack from any source whose license status is not approved or from a database containing mixed sources. Full source imports and legal reviews remain separate prerequisites.

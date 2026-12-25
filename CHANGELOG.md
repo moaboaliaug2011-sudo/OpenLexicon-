@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- Added a desktop in-app dictionary-pack manager backed by a reviewed local catalog at `data/catalog.json`, with HTTPS-only downloads, exact archive-size and SHA-256 checks, archive revalidation, declared-member-only extraction, and atomic activation.
+- Added versioned pack installation and updates with the previous active version retained until activation succeeds, plus pack removal that leaves browser favorites intact.
+- Added runtime search across the bundled database and active pack databases. Search results and entry lookups carry a pack identifier, and favorites use composite pack/entry keys to avoid collisions between dictionaries with identical entry IDs.
+- Added `GET /api/packs`, `POST /api/packs/install`, and `POST /api/packs/uninstall` endpoints and the Arabic in-app “حزم القواميس” screen.
+- Added runtime tests for installation, update, uninstall, catalog-only selection, downgrade rejection, hash mismatch, undeclared archive members, and multi-database result interleaving.
+- The local catalog is not signed yet. SHA-256 protects file integrity but does not authenticate the publisher; no public catalog or full source pack is released.
 - Added schema migration 011 with indexed, language-aware search keys for entries, forms, sense translations, and entry-level translations; existing rows are backfilled without changing displayed source text.
 - Added `tools/build_data_pack.py` to build deterministic source-isolated ZIP data packs and validate source license approval, archive paths, SHA-256, SQLite integrity, foreign keys, schema compatibility, and source isolation. The builder refuses pending-review or mixed-source databases.
 - Added `tools/create_empty_database.py` to create and validate new schema-v11 source databases atomically without overwriting existing files.
@@ -34,7 +40,7 @@
 - Imported forms, grammatical tags, English examples, and IPA metadata while excluding audio URLs pending item-level rights review.
 - Added a source manifest, license notice, and synthetic tests for homographs, gzip, idempotency, search, and translation placement.
 - Added API and UI support for entry-level translations, relations, and etymologies, plus display of additional sense relations.
-- Documented a future in-app catalog for versioned offline packs. No pack manager or full dataset pack is published yet; Kaikki remains pending rights review.
+- Documented the versioned offline pack architecture. The initial local-catalog desktop manager and multi-database runtime are now implemented; no full dataset pack or public catalog is released yet, and Kaikki remains pending rights review.
 
 ## Unreleased — v0.5 Tatoeba bilingual examples
 - Added schema migration 006 for bilingual sentence pairs and searchable term indexes.

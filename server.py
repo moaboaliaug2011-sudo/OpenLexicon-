@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""OpenLexicon local application server and read-only dictionary API.
+"""OpenLexicon local application server and dictionary/data-pack API.
 
 Compatible with Python 3.8+ and the standard library only.
 """
@@ -9,13 +9,16 @@ import json
 import os
 import sqlite3
 import sys
+import zipfile
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 try:
     from tools.arabic_normalization import contains_arabic, normalize_search_text
+    from tools.pack_runtime import PackManager
 except ImportError:
     from arabic_normalization import contains_arabic, normalize_search_text
+    from pack_runtime import PackManager
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(ROOT, "data")
@@ -23,6 +26,12 @@ DATABASE_PATH = os.path.join(DATA_DIR, "openlexicon.sqlite")
 SCHEMA_PATH = os.path.join(ROOT, "schema", "schema.sql")
 ENTRIES_PATH = os.path.join(DATA_DIR, "entries.json")
 MANIFEST_PATH = os.path.join(DATA_DIR, "source-manifest.json")
+PACKS_DIR = os.path.join(DATA_DIR, "packs")
+PACK_CATALOG_PATH = os.path.join(DATA_DIR, "catalog.json")
+PACK_REGISTRY_PATH = os.path.join(PACKS_DIR, "installed.json")
+PACK_MANAGER = PackManager(
+    PACKS_DIR, PACK_CATALOG_PATH, PACK_REGISTRY_PATH,
+    app_version="0.6.0", schema_version=11)
 
 
 def open_database(path=None):
@@ -344,6 +353,89 @@ def get_entry_by_id(db_path, entry_id):
         connection.close()
 
 
+def search_all_databases(query="", mode="contains", limit=30):
+    """Search the base database and every active pack without merging IDs."""
+    packs = PACK_MANAGER.installed_databases()
+    databases = [{
+        "pack_id": None,
+        "pack_version": None,
+        "pack_name": "القاموس الأساسي",
+        "database_path": DATABASE_PATH
+    }]
+    for pack in packs:
+        sources = pack["manifest"].get("sources") or []
+        databases.append({
+            "pack_id": pack["pack_id"],
+            "pack_version": pack["pack_version"],
+            "pack_name": sources[0].get("name") if sources else pack["pack_id"],
+            "database_path": pack["database_path"]
+        })
+
+    result_sets = []
+    total = 0
+    for database in databases:
+        result = search_database(
+            database["database_path"], query, mode, limit)
+        total += result["total"]
+        pack_results = result["results"]
+        for entry in pack_results:
+            entry["pack_id"] = database["pack_id"]
+            entry["pack_version"] = database["pack_version"]
+            entry["pack_name"] = database["pack_name"]
+        result_sets.append(pack_results)
+
+    try:
+        bounded_limit = max(1, min(int(limit), 50))
+    except (TypeError, ValueError):
+        bounded_limit = 30
+
+    # Round-robin across databases so a large base dictionary cannot hide every
+    # result from smaller installed packs.
+    combined = []
+    for index in range(bounded_limit):
+        for pack_results in result_sets:
+            if index < len(pack_results):
+                combined.append(pack_results[index])
+                if len(combined) >= bounded_limit:
+                    break
+        if len(combined) >= bounded_limit:
+            break
+
+    return {
+        "query": " ".join((query or "").strip().casefold().split()),
+        "mode": mode if mode in ("exact", "prefix", "contains") else "contains",
+        "total": total,
+        "results": combined[:bounded_limit],
+        "installed_packs": len(packs)
+    }
+
+
+def runtime_stats():
+    """Aggregate counts while retaining the base-database figures for diagnostics."""
+    base = database_stats()
+    totals = {
+        "entries": base["entries"],
+        "senses": base["senses"],
+        "sources": base["sources"]
+    }
+    packs = PACK_MANAGER.installed_databases()
+    for pack in packs:
+        stats = database_stats(pack["database_path"])
+        totals["entries"] += stats["entries"]
+        totals["senses"] += stats["senses"]
+        totals["sources"] += stats["sources"]
+    return {
+        "status": "ok",
+        "entries": totals["entries"],
+        "senses": totals["senses"],
+        "sources": totals["sources"],
+        "base_entries": base["entries"],
+        "base_senses": base["senses"],
+        "base_sources": base["sources"],
+        "installed_packs": len(packs)
+    }
+
+
 def import_report_history(db_path=None, limit=20):
     """Return recent import batches with their bounded report and issue samples."""
     try:
@@ -390,14 +482,17 @@ class OpenLexiconHandler(SimpleHTTPRequestHandler):
             try:
                 ensure_database()
                 if parsed.path == "/api/health":
-                    self.send_json(database_stats())
+                    self.send_json(runtime_stats())
+                    return
+                if parsed.path == "/api/packs":
+                    self.send_json(PACK_MANAGER.list_packs())
                     return
                 if parsed.path == "/api/search":
                     args = parse_qs(parsed.query)
                     query = args.get("q", [""])[0]
                     mode = args.get("mode", ["contains"])[0]
                     limit = args.get("limit", ["30"])[0]
-                    self.send_json(search_database(DATABASE_PATH, query, mode, limit))
+                    self.send_json(search_all_databases(query, mode, limit))
                     return
                 if parsed.path == "/api/import-reports":
                     args = parse_qs(parsed.query)
@@ -419,13 +514,27 @@ class OpenLexiconHandler(SimpleHTTPRequestHandler):
                 if parsed.path == "/api/entry":
                     args = parse_qs(parsed.query)
                     entry_id = args.get("id", [""])[0]
+                    pack_id = args.get("pack_id", [""])[0]
                     if not entry_id:
                         self.send_json({"error": "Entry id is required"}, 400)
                         return
-                    entry = get_entry_by_id(DATABASE_PATH, entry_id)
+                    database_path = DATABASE_PATH
+                    pack_version = None
+                    if pack_id:
+                        matching_pack = next(
+                            (item for item in PACK_MANAGER.installed_databases()
+                             if item["pack_id"] == pack_id), None)
+                        if matching_pack is None:
+                            self.send_json({"error": "Installed pack not found"}, 404)
+                            return
+                        database_path = matching_pack["database_path"]
+                        pack_version = matching_pack["pack_version"]
+                    entry = get_entry_by_id(database_path, entry_id)
                     if not entry:
                         self.send_json({"error": "Entry not found"}, 404)
                         return
+                    entry["pack_id"] = pack_id or None
+                    entry["pack_version"] = pack_version
                     self.send_json(entry)
                     return
                 self.send_json({"error": "API endpoint not found"}, 404)
@@ -434,6 +543,66 @@ class OpenLexiconHandler(SimpleHTTPRequestHandler):
             return
 
         super(OpenLexiconHandler, self).do_GET()
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        if parsed.path not in ("/api/packs/install", "/api/packs/uninstall"):
+            self.send_json({"error": "API endpoint not found"}, 404)
+            return
+        try:
+            host = (self.headers.get("Host") or "").lower()
+            if host not in ("127.0.0.1:8000", "localhost:8000"):
+                self.send_json({"error": "Pack management is available only on the local OpenLexicon address"}, 403)
+                return
+            origin = self.headers.get("Origin")
+            if origin and origin.lower() != "http://" + host:
+                self.send_json({"error": "Cross-origin pack-management requests are not allowed"}, 403)
+                return
+            content_type = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            if content_type != "application/json":
+                self.send_json({"error": "Pack-management requests must use application/json"}, 415)
+                return
+            ensure_database()
+            try:
+                content_length = int(self.headers.get("Content-Length", "0"))
+            except (TypeError, ValueError):
+                self.send_json({"error": "Invalid Content-Length"}, 400)
+                return
+            if content_length < 1 or content_length > 8192:
+                self.send_json({"error": "Request body must be between 1 and 8192 bytes"}, 400)
+                return
+            raw_body = self.rfile.read(content_length)
+            try:
+                body = json.loads(raw_body.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError):
+                self.send_json({"error": "Request body must be valid UTF-8 JSON"}, 400)
+                return
+            if not isinstance(body, dict):
+                self.send_json({"error": "Request body must be a JSON object"}, 400)
+                return
+
+            if parsed.path == "/api/packs/install":
+                pack_id = body.get("pack_id")
+                pack_version = body.get("pack_version")
+                if not pack_id or not pack_version:
+                    self.send_json({"error": "pack_id and pack_version are required"}, 400)
+                    return
+                result = PACK_MANAGER.install_pack(pack_id, pack_version)
+                self.send_json(result)
+                return
+
+            pack_id = body.get("pack_id")
+            if not pack_id:
+                self.send_json({"error": "pack_id is required"}, 400)
+                return
+            result = PACK_MANAGER.uninstall_pack(pack_id)
+            self.send_json(result)
+        except KeyError as exc:
+            self.send_json({"error": str(exc)}, 404)
+        except (ValueError, OSError, zipfile.BadZipFile) as exc:
+            self.send_json({"error": str(exc)}, 400)
+        except Exception as exc:
+            self.send_json({"error": "Server error", "detail": str(exc)}, 500)
 
     def log_message(self, fmt, *args):
         sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))

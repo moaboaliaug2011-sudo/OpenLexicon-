@@ -110,7 +110,7 @@ class MigrationV03Tests(unittest.TestCase):
         self.assertFalse(second["changed"])
         db = sqlite3.connect(self.database)
         self.assertEqual(db.execute("SELECT COUNT(*) FROM forms").fetchone()[0], 1)
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 10)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 11)
         db.close()
 
     def test_multiple_parts_of_speech_can_share_a_headword(self):

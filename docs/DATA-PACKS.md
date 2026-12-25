@@ -86,6 +86,8 @@ Implemented now:
 - Source manifests, provenance, and license notices.
 - WordNet, Tatoeba, FreeDict, and selective Kaikki importer adapters with durable resume support.
 - A deterministic source-isolated ZIP pack builder in `tools/build_data_pack.py`.
+- A local catalog generator in `tools/build_pack_catalog.py` that validates packs, requires HTTPS URLs, records archive and database SHA-256 hashes, and rejects duplicate pack IDs/versions.
+- A format reference for catalog version 1 in `docs/PACK-CATALOG.md`.
 - Pack validation for archive paths, license approval, SHA-256, SQLite integrity, foreign keys, schema compatibility, and source isolation.
 - Synthetic tests for pack building, deterministic archives, pending-license rejection, mixed-source rejection, and checksum tampering.
 
@@ -104,6 +106,7 @@ python tools\\build_data_pack.py validate --pack "C:\\Dictionaries\\english-arab
 
 Not implemented yet:
 - A public catalog endpoint or release assets containing approved full dictionary packs.
+- A signed catalog or public release workflow. The local catalog generator emits integrity hashes but does not digitally sign the catalog.
 - A desktop/mobile in-app pack manager, download progress, checksum verification from a trusted catalog, installation, update, or pack removal.
 - A final multi-database runtime for enabling and disabling independently licensed packs.
 

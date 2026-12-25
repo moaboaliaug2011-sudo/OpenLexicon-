@@ -4,6 +4,7 @@
 - Added schema migration 011 with indexed, language-aware search keys for entries, forms, sense translations, and entry-level translations; existing rows are backfilled without changing displayed source text.
 - Added `tools/build_data_pack.py` to build deterministic source-isolated ZIP data packs and validate source license approval, archive paths, SHA-256, SQLite integrity, foreign keys, schema compatibility, and source isolation. The builder refuses pending-review or mixed-source databases.
 - Added `tools/create_empty_database.py` to create and validate new schema-v11 source databases atomically without overwriting existing files.
+- Added `tools/build_pack_catalog.py` and catalog format v1 documentation. Catalog entries are generated only from validated packs, use HTTPS download URLs, include archive/database hashes and source license notices, and reject duplicate pack ID/version pairs. No public release catalog is published yet.
 - Added conservative Arabic lookup normalization for tashkeel, tatweel, alef variants, alif maqsura, and Persian keyboard variants, while preserving distinctions such as ة/ه and ؤ/ئ.
 - Updated the local search API and all active external importers to use the new search keys; added migration, normalization, and API regression tests.
 - Added schema migration 010 with durable staging tables for multi-phase WordNet and Tatoeba imports.

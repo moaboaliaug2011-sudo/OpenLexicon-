@@ -90,7 +90,8 @@
 - [x] Add deterministic source-isolated ZIP pack builder and integrity validator (requires a prebuilt approved source DB)
 - [x] Add atomic creation and validation of empty schema-v11 source databases
 - [ ] Build full reproducible source-specific SQLite packs after their licenses are approved
-- [ ] Publish a public pack catalog and versioned release assets
+- [x] Add a local catalog generator with validated HTTPS URLs, archive hashes, and duplicate pack identity checks
+- [ ] Publish a trusted public pack catalog and versioned release assets after source imports and legal review
 - [ ] Implement in-app download, checksum verification, safe installation, update, and removal
 - [ ] Implement runtime search across installed source packs
 

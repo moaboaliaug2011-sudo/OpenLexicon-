@@ -12,6 +12,11 @@ import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+try:
+    from tools.arabic_normalization import contains_arabic, normalize_search_text
+except ImportError:
+    from arabic_normalization import contains_arabic, normalize_search_text
+
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(ROOT, "data")
 DATABASE_PATH = os.path.join(DATA_DIR, "openlexicon.sqlite")
@@ -203,7 +208,7 @@ def entry_payload(connection, entry_id):
 
 
 def search_database(db_path, query="", mode="contains", limit=30):
-    """Search headwords, inflections, sense data, and entry-level translations."""
+    """Search lexical and translation text, including conservative Arabic variants."""
     query = " ".join((query or "").strip().casefold().split())
     mode = mode if mode in ("exact", "prefix", "contains") else "contains"
     try:
@@ -211,51 +216,111 @@ def search_database(db_path, query="", mode="contains", limit=30):
     except (TypeError, ValueError):
         limit = 30
 
+    arabic_query = bool(query and contains_arabic(query))
+    normalized_arabic_query = (
+        normalize_search_text(query, "ar") if arabic_query else None
+    )
+
     connection = open_database(db_path)
     try:
+        where_parameters = []
+        order_parameters = []
         if not query:
             where_sql = "1 = 1"
-            parameters = []
             order_sql = "e.normalized_lemma ASC"
         elif mode == "exact":
-            where_sql = (
-                "(e.normalized_lemma = ? COLLATE NOCASE OR "
-                "EXISTS (SELECT 1 FROM forms f WHERE f.entry_id=e.entry_id AND f.normalized_form = ? COLLATE NOCASE) OR "
+            clauses = [
+                "e.normalized_lemma = ? COLLATE NOCASE",
+                "EXISTS (SELECT 1 FROM forms f WHERE f.entry_id=e.entry_id AND f.normalized_form = ? COLLATE NOCASE)",
                 "EXISTS (SELECT 1 FROM senses s JOIN translations t ON t.sense_id=s.sense_id "
-                "WHERE s.entry_id=e.entry_id AND t.text = ? COLLATE NOCASE) OR "
-                "EXISTS (SELECT 1 FROM senses s WHERE s.entry_id=e.entry_id AND s.definition = ? COLLATE NOCASE) OR "
+                "WHERE s.entry_id=e.entry_id AND t.text = ? COLLATE NOCASE)",
+                "EXISTS (SELECT 1 FROM senses s WHERE s.entry_id=e.entry_id AND s.definition = ? COLLATE NOCASE)",
                 "EXISTS (SELECT 1 FROM entry_translations et WHERE et.entry_id=e.entry_id "
-                "AND et.text = ? COLLATE NOCASE))"
-            )
-            parameters = [query, query, query, query, query, query]
-            order_sql = "CASE WHEN e.normalized_lemma = ? COLLATE NOCASE THEN 0 ELSE 1 END, e.normalized_lemma"
+                "AND et.text = ? COLLATE NOCASE)"
+            ]
+            where_parameters = [query, query, query, query, query]
+            if arabic_query:
+                clauses.extend([
+                    "(e.language_code='ar' AND e.normalized_search_text = ?)",
+                    "EXISTS (SELECT 1 FROM forms f WHERE f.entry_id=e.entry_id "
+                    "AND e.language_code='ar' AND f.normalized_search_text = ?)",
+                    "EXISTS (SELECT 1 FROM senses s JOIN translations t ON t.sense_id=s.sense_id "
+                    "WHERE s.entry_id=e.entry_id AND t.language_code LIKE 'ar%' "
+                    "AND t.normalized_search_text = ?)",
+                    "EXISTS (SELECT 1 FROM entry_translations et WHERE et.entry_id=e.entry_id "
+                    "AND et.language_code LIKE 'ar%' AND et.normalized_search_text = ?)"
+                ])
+                where_parameters.extend([normalized_arabic_query] * 4)
+                order_sql = (
+                    "CASE WHEN e.normalized_lemma = ? COLLATE NOCASE THEN 0 "
+                    "WHEN e.language_code='ar' AND e.normalized_search_text = ? THEN 1 "
+                    "ELSE 2 END, e.normalized_lemma"
+                )
+                order_parameters = [query, normalized_arabic_query]
+            else:
+                order_sql = (
+                    "CASE WHEN e.normalized_lemma = ? COLLATE NOCASE THEN 0 "
+                    "ELSE 1 END, e.normalized_lemma"
+                )
+                order_parameters = [query]
+            where_sql = "(" + " OR ".join(clauses) + ")"
         else:
             pattern = like_pattern(query, mode)
-            where_sql = (
-                "(e.normalized_lemma LIKE ? ESCAPE '!' OR "
-                "EXISTS (SELECT 1 FROM forms f WHERE f.entry_id=e.entry_id AND f.normalized_form LIKE ? ESCAPE '!') OR "
+            clauses = [
+                "e.normalized_lemma LIKE ? ESCAPE '!'",
+                "EXISTS (SELECT 1 FROM forms f WHERE f.entry_id=e.entry_id AND f.normalized_form LIKE ? ESCAPE '!')",
                 "EXISTS (SELECT 1 FROM senses s JOIN translations t ON t.sense_id=s.sense_id "
-                "WHERE s.entry_id=e.entry_id AND t.text LIKE ? ESCAPE '!') OR "
-                "EXISTS (SELECT 1 FROM senses s WHERE s.entry_id=e.entry_id AND s.definition LIKE ? ESCAPE '!') OR "
+                "WHERE s.entry_id=e.entry_id AND t.text LIKE ? ESCAPE '!')",
+                "EXISTS (SELECT 1 FROM senses s WHERE s.entry_id=e.entry_id AND s.definition LIKE ? ESCAPE '!')",
                 "EXISTS (SELECT 1 FROM entry_translations et WHERE et.entry_id=e.entry_id "
-                "AND et.text LIKE ? ESCAPE '!'))"
-            )
-            parameters = [pattern, pattern, pattern, pattern, pattern]
-            order_sql = "CASE WHEN e.normalized_lemma = ? COLLATE NOCASE THEN 0 WHEN e.normalized_lemma LIKE ? ESCAPE '!' THEN 1 ELSE 2 END, e.normalized_lemma"
-            parameters.extend([query, like_pattern(query, "prefix")])
+                "AND et.text LIKE ? ESCAPE '!')"
+            ]
+            where_parameters = [pattern, pattern, pattern, pattern, pattern]
+            prefix_pattern = like_pattern(query, "prefix")
+            if arabic_query:
+                normalized_pattern = like_pattern(normalized_arabic_query, mode)
+                normalized_prefix = like_pattern(normalized_arabic_query, "prefix")
+                clauses.extend([
+                    "(e.language_code='ar' AND e.normalized_search_text LIKE ? ESCAPE '!')",
+                    "EXISTS (SELECT 1 FROM forms f WHERE f.entry_id=e.entry_id "
+                    "AND e.language_code='ar' AND f.normalized_search_text LIKE ? ESCAPE '!')",
+                    "EXISTS (SELECT 1 FROM senses s JOIN translations t ON t.sense_id=s.sense_id "
+                    "WHERE s.entry_id=e.entry_id AND t.language_code LIKE 'ar%' "
+                    "AND t.normalized_search_text LIKE ? ESCAPE '!')",
+                    "EXISTS (SELECT 1 FROM entry_translations et WHERE et.entry_id=e.entry_id "
+                    "AND et.language_code LIKE 'ar%' AND et.normalized_search_text LIKE ? ESCAPE '!')"
+                ])
+                where_parameters.extend([normalized_pattern] * 4)
+                order_sql = (
+                    "CASE WHEN e.normalized_lemma = ? COLLATE NOCASE THEN 0 "
+                    "WHEN e.normalized_lemma LIKE ? ESCAPE '!' THEN 1 "
+                    "WHEN e.language_code='ar' AND e.normalized_search_text = ? THEN 2 "
+                    "WHEN e.language_code='ar' AND e.normalized_search_text LIKE ? ESCAPE '!' THEN 3 "
+                    "ELSE 4 END, e.normalized_lemma"
+                )
+                order_parameters = [
+                    query, prefix_pattern, normalized_arabic_query, normalized_prefix
+                ]
+            else:
+                order_sql = (
+                    "CASE WHEN e.normalized_lemma = ? COLLATE NOCASE THEN 0 "
+                    "WHEN e.normalized_lemma LIKE ? ESCAPE '!' THEN 1 "
+                    "ELSE 2 END, e.normalized_lemma"
+                )
+                order_parameters = [query, prefix_pattern]
+            where_sql = "(" + " OR ".join(clauses) + ")"
 
         count_sql = "SELECT COUNT(*) AS total FROM entries e WHERE " + where_sql
-        count_parameters = parameters[:5] if query else []
-        total = connection.execute(count_sql, count_parameters).fetchone()["total"]
+        total = connection.execute(count_sql, where_parameters).fetchone()["total"]
 
         select_sql = (
             "SELECT e.entry_id FROM entries e WHERE " + where_sql +
             " ORDER BY " + order_sql + " LIMIT ?"
         )
-        select_parameters = list(parameters) + [limit]
+        select_parameters = list(where_parameters) + list(order_parameters) + [limit]
         rows = connection.execute(select_sql, select_parameters).fetchall()
         results = [entry_payload(connection, row["entry_id"]) for row in rows]
-        return {"query": query, "mode": mode, "total": total, "results": results}
+        return { "query": query, "mode": mode, "total": total, "results": results }
     finally:
         connection.close()
 

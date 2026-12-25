@@ -82,14 +82,23 @@ Never execute code from a dictionary pack. Packs are data only.
 ## Current implementation status
 
 Implemented now:
-- Normalized SQLite schema and versioned migrations through v7.
+- Normalized SQLite schema and versioned migrations through v11, including Arabic-aware indexed search keys.
 - Source manifests, provenance, and license notices.
-- WordNet, Tatoeba, and selective Kaikki importer adapters.
-- Tests for migration, sample imports, and API payloads.
+- WordNet, Tatoeba, FreeDict, and selective Kaikki importer adapters with durable resume support.
+- A deterministic source-isolated ZIP pack builder in `tools/build_data_pack.py`.
+- Pack validation for archive paths, license approval, SHA-256, SQLite integrity, foreign keys, schema compatibility, and source isolation.
+- Synthetic tests for pack building, deterministic archives, pending-license rejection, mixed-source rejection, and checksum tampering.
+
+The pack builder accepts an already-imported SQLite database containing exactly one approved source. It does not download upstream dumps, isolate mixed-source databases automatically, or decide whether a license is compatible with a distribution plan. Example:
+
+```bat
+python tools\\build_data_pack.py build --database "C:\\Dictionaries\\source-only.sqlite" --output "C:\\Dictionaries\\english-arabic.zip" --source-id "approved-source-id" --pack-id "english-arabic-core" --pack-version "1.0.0" --language-pair "en-ar" --minimum-app-version "0.6.0" --license-file "C:\\Dictionaries\\COPYING.txt" --notice-file "C:\\Dictionaries\\NOTICE.md"
+python tools\\build_data_pack.py validate --pack "C:\\Dictionaries\\english-arabic.zip"
+```
 
 Not implemented yet:
 - A public catalog endpoint or release assets containing approved full dictionary packs.
-- An in-app pack manager, download progress, checksum verification, installation, or pack removal.
+- A desktop/mobile in-app pack manager, download progress, checksum verification from a trusted catalog, installation, update, or pack removal.
 - A final multi-database runtime for enabling and disabling independently licensed packs.
 
-The next distribution milestone is to create a reproducible pack builder and catalog only after the selected datasets have been imported and cleared for redistribution. The mobile application can then use the same catalog and pack format as desktop.
+Do not build or publish a public pack from any source whose license status is not approved or from a database containing mixed sources. Full source imports and legal reviews remain separate prerequisites. The mobile application can use the same pack format as desktop once the catalog and runtime are implemented.

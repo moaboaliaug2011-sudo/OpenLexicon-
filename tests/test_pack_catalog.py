@@ -17,6 +17,7 @@ class PackCatalogTests(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(__file__))
         self.database = os.path.join(self.temp, "source.sqlite")
         self.pack = os.path.join(self.temp, "english-arabic.zip")
+        self.pack_copy = os.path.join(self.temp, "english-arabic-copy.zip")
         self.catalog = os.path.join(self.temp, "catalog.json")
         self.catalog_copy = os.path.join(self.temp, "catalog-copy.json")
         self.input_json = os.path.join(self.temp, "entries.json")
@@ -59,6 +60,7 @@ class PackCatalogTests(unittest.TestCase):
             self.database, self.pack, "catalog-approved-source",
             "english-arabic-core", "1.0.0", "en-ar", "0.6.0",
             [self.license_file], [self.notice_file])
+        shutil.copyfile(self.pack, self.pack_copy)
 
     def test_builds_deterministic_catalog_from_valid_pack(self):
         url = "https://downloads.example.invalid/openlexicon/english-arabic-1.0.0.zip"
@@ -86,7 +88,7 @@ class PackCatalogTests(unittest.TestCase):
         url = "https://downloads.example.invalid/openlexicon/pack.zip"
         with self.assertRaisesRegex(ValueError, "duplicate pack_id/pack_version"):
             build_pack_catalog(
-                [self.pack, self.pack], [url, url], self.catalog)
+                [self.pack, self.pack_copy], [url, url], self.catalog)
 
     def tearDown(self):
         shutil.rmtree(self.temp)

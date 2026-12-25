@@ -89,7 +89,13 @@ Implemented now:
 - Pack validation for archive paths, license approval, SHA-256, SQLite integrity, foreign keys, schema compatibility, and source isolation.
 - Synthetic tests for pack building, deterministic archives, pending-license rejection, mixed-source rejection, and checksum tampering.
 
-The pack builder accepts an already-imported SQLite database containing exactly one approved source. It does not download upstream dumps, isolate mixed-source databases automatically, or decide whether a license is compatible with a distribution plan. Example:
+The pack builder accepts an already-imported SQLite database containing exactly one approved source. Use `tools/create_empty_database.py` to create a fresh schema-v11 database before importing a single source into it. This avoids mixing it with the demo source or other dictionaries. The database creator refuses to overwrite an existing path. The pack builder does not download upstream dumps, isolate mixed-source databases automatically, or decide whether a license is compatible with a distribution plan. Example:
+
+```bat
+python tools\create_empty_database.py --output "C:\Dictionaries\source-only.sqlite"
+```
+
+After importing one source into that database and reviewing its distribution terms, create and validate the archive:
 
 ```bat
 python tools\\build_data_pack.py build --database "C:\\Dictionaries\\source-only.sqlite" --output "C:\\Dictionaries\\english-arabic.zip" --source-id "approved-source-id" --pack-id "english-arabic-core" --pack-version "1.0.0" --language-pair "en-ar" --minimum-app-version "0.6.0" --license-file "C:\\Dictionaries\\COPYING.txt" --notice-file "C:\\Dictionaries\\NOTICE.md"

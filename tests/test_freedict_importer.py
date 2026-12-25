@@ -100,6 +100,10 @@ class FreeDictImporterTests(unittest.TestCase):
             "JOIN entries e ON e.entry_id=s.entry_id "
             "WHERE e.normalized_lemma='bank' ORDER BY e.homograph_number,s.sense_number").fetchall()
         self.assertEqual([row[2] for row in rows], ["بنك", "مصرف", "ضفة"])
+        self.assertEqual(db.execute(
+            "SELECT normalized_search_text FROM translations "
+            "WHERE text='مصرف' AND source_id='freedict-test-0.6.3'"
+        ).fetchone()[0], "مصرف")
         self.assertTrue(all(row[0] == "" for row in rows))
         self.assertTrue(all(row[1] == "other" for row in rows))
         self.assertTrue(all("does not supply an explanatory definition" in row[3] for row in rows))
@@ -108,7 +112,7 @@ class FreeDictImporterTests(unittest.TestCase):
 
     def test_search_and_entry_api_return_freedict_translations(self):
         import_freedict(self.tei, self.database, self.manifest)
-        result = search_database(self.database, "مصرف", "exact")
+        result = search_database(self.database, "مَصْرِف", "exact")
         self.assertEqual(result["total"], 1)
         entry = result["results"][0]
         detail = get_entry_by_id(self.database, entry["entry_id"])

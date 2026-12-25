@@ -78,7 +78,7 @@ jobs:
           --input "${{ runner.temp }}/english-wordnet-2026.xml.gz"
           --database "${{ runner.temp }}/oewn-2026.sqlite"
           --manifest data/manifests/open-english-wordnet-2026.json
-          --commit-every "${{ inputs.commit_every }}"
+          --commit-every "${{ inputs.commit_every || '1000' }}"
           --report "${{ runner.temp }}/oewn-2026-import-report.json"
 
       - name: Require complete upstream record counts

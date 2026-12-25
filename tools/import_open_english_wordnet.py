@@ -568,7 +568,8 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                 entries_this_run += 1
 
                 if insert_form(connection, source_id, entry_id, external_entry_id,
-                               lemma, "lemma", {}, external_entry_id, "needs_review"):
+                               lemma, "lemma", {}, external_entry_id, "needs_review",
+                               language):
                     form_inserted += 1
 
                 if lemma_element is not None:
@@ -594,7 +595,8 @@ def import_wordnet_lmf(input_path, database_path=DEFAULT_DATABASE,
                     if insert_form(
                             connection, source_id, entry_id, external_entry_id,
                             form_text, "inflection", features,
-                            form_element.attrib.get("id") or external_entry_id):
+                            form_element.attrib.get("id") or external_entry_id,
+                            "needs_review", language):
                         form_inserted += 1
 
                 for behaviour in children(lexical_entry, "SyntacticBehaviour"):

@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Added schema migration 011 with indexed, language-aware search keys for entries, forms, sense translations, and entry-level translations; existing rows are backfilled without changing displayed source text.
+- Added conservative Arabic lookup normalization for tashkeel, tatweel, alef variants, alif maqsura, and Persian keyboard variants, while preserving distinctions such as ة/ه and ؤ/ئ.
+- Updated the local search API and all active external importers to use the new search keys; added migration, normalization, and API regression tests.
 - Added schema migration 010 with durable staging tables for multi-phase WordNet and Tatoeba imports.
 - Added WordNet lexical-entry checkpoints after complete entry batches, plus per-synset source-record checkpoints after the lexical phase is complete. Both phases resume from their last committed cursor after interruption.
 - Added bounded, keyset-based WordNet sense-materialization checkpoints. Interrupted materialization resumes after the last committed `(entry_id, ordinal, external_sense_id)` tuple.

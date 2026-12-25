@@ -43,8 +43,8 @@ def sha256_file(path):
 
 
 def _open_readonly(database_path):
-    uri = "file:{0}?mode=ro".format(os.path.abspath(database_path).replace("\\", "/"))
-    connection = sqlite3.connect(uri, uri=True)
+    # query_only is portable across Windows and POSIX and prevents mutations.
+    connection = sqlite3.connect(database_path)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA query_only = ON")
     return connection

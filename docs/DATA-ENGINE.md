@@ -17,6 +17,7 @@ A headword may have multiple parts of speech and senses. Translations, examples,
 - schema/migrations/010_durable_import_staging.sql upgrades schema version 9 to version 10 with permanent intermediate tables for WordNet and Tatoeba imports.
 - schema/migrations/011_arabic_search_keys.sql upgrades schema version 10 to version 11 with indexed, language-aware search keys and a backfill of existing entries, forms, and translations.
 - tools/migrate_v03.py applies all outstanding migrations through version 11 without deleting lexical content.
+- tools/create_empty_database.py creates a new empty schema-v11 database atomically, validates it, and refuses to overwrite an existing file. Use one fresh database per source before building a source-isolated pack.
 - PRAGMA user_version and schema_migrations track applied versions.
 - Migrations are idempotent; rerunning them on a current database makes no changes.
 

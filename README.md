@@ -53,7 +53,7 @@ python tools\import_to_sqlite.py
 python -m unittest discover -s tests -v
 ```
 
-The demo importer creates data/openlexicon.sqlite and rebuilds that target when invoked. Back up any database you need before rerunning it. The generated SQLite file is local and must not be committed. Existing databases can be upgraded without rebuilding by running python tools\\migrate_v03.py; the migration preserves existing entries and upgrades the schema through version 10, including indexes, entry-level lexical data, persistent import reports, checkpoints, and durable staging for multi-phase importers.
+The demo importer creates data/openlexicon.sqlite and rebuilds that target when invoked. Back up any database you need before rerunning it. The generated SQLite file is local and must not be committed. Existing databases can be upgraded without rebuilding by running python tools\\migrate_v03.py; the migration preserves existing entries and upgrades the schema through version 11, including indexes, entry-level lexical data, persistent import reports, resumable imports, durable staging, and indexed Arabic-aware search keys.
 
 GitHub Actions checks the data pipeline and unit tests on Ubuntu and Windows across Python 3.8, 3.11, 3.13, 3.14, and 3.15.
 
@@ -133,6 +133,8 @@ Remove `--max-entries 1000` to complete that direction. The Arabic-English sourc
 - Responsive interface.
 - Local import-history screen for reviewing past importer runs, counters, and bounded issue samples.
 - Local SQLite API, with no remote dependencies.
+
+OpenLexicon keeps the original spelling and source text intact. Arabic lookup ignores tashkeel and tatweel, normalizes common alef spellings and alif maqsura, and accepts common Persian keyboard variants. It deliberately keeps ta marbuta (ة) distinct from ha (ه); this is spelling normalization, not Arabic morphological stemming.
 
 ## Data and licensing
 

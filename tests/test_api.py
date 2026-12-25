@@ -24,7 +24,7 @@ class SearchApiTests(unittest.TestCase):
                 {"definition": "To move quickly on foot.", "arabic": ["يجري"],
                  "examples": [{"en": "I run.", "ar": "أنا أجري."}],
                  "synonyms": ["jog"], "collocations": ["run fast"], "labels": ["movement"]},
-                {"definition": "To manage a business.", "arabic": ["يدير"],
+                {"definition": "To manage a business.", "arabic": ["يدير", "إِدارة"],
                  "examples": [{"en": "She runs a shop.", "ar": "هي تدير متجرًا."}],
                  "synonyms": ["manage"], "collocations": ["run a business"], "labels": ["business"]}
             ]
@@ -55,6 +55,21 @@ class SearchApiTests(unittest.TestCase):
 
     def test_arabic_translation_search(self):
         result = search_database(self.output_path, "يدير", "contains")
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["results"][0]["word"], "run")
+
+    def test_arabic_search_ignores_diacritics(self):
+        result = search_database(self.output_path, "يُدِير", "exact")
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["results"][0]["word"], "run")
+
+    def test_arabic_search_normalizes_alef_variants(self):
+        result = search_database(self.output_path, "ادارة", "exact")
+        self.assertEqual(result["total"], 1)
+        self.assertEqual(result["results"][0]["word"], "run")
+
+    def test_arabic_search_prefix_uses_normalized_search_key(self):
+        result = search_database(self.output_path, "اد", "prefix")
         self.assertEqual(result["total"], 1)
         self.assertEqual(result["results"][0]["word"], "run")
 

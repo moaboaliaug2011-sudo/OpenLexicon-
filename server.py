@@ -28,10 +28,15 @@ ENTRIES_PATH = os.path.join(DATA_DIR, "entries.json")
 MANIFEST_PATH = os.path.join(DATA_DIR, "source-manifest.json")
 PACKS_DIR = os.path.join(DATA_DIR, "packs")
 PACK_CATALOG_PATH = os.path.join(DATA_DIR, "catalog.json")
+PACK_CATALOG_SIGNATURE_PATH = PACK_CATALOG_PATH + ".sig"
+PACK_CATALOG_PUBLIC_KEY_PATH = os.path.join(DATA_DIR, "catalog-public.pem")
 PACK_REGISTRY_PATH = os.path.join(PACKS_DIR, "installed.json")
 PACK_MANAGER = PackManager(
     PACKS_DIR, PACK_CATALOG_PATH, PACK_REGISTRY_PATH,
-    app_version="0.6.0", schema_version=11)
+    app_version="0.6.0", schema_version=11,
+    signature_path=PACK_CATALOG_SIGNATURE_PATH,
+    public_key_path=PACK_CATALOG_PUBLIC_KEY_PATH,
+    require_signed_catalog=True)
 
 
 def open_database(path=None):

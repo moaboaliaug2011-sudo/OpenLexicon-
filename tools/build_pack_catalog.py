@@ -47,7 +47,8 @@ def read_pack_manifest(pack_path):
     return manifest
 
 
-def build_pack_catalog(pack_paths, download_urls, output_path, catalog_version="1"):
+def build_pack_catalog(pack_paths, download_urls, output_path,
+                       catalog_version="1", catalog_sequence=1):
     """Validate each pack and atomically write a deterministic catalog JSON file."""
     if not pack_paths:
         raise ValueError("At least one --pack entry is required.")
@@ -55,6 +56,8 @@ def build_pack_catalog(pack_paths, download_urls, output_path, catalog_version="
         raise ValueError("Supply exactly one --url for every --pack.")
     if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", str(catalog_version or "")):
         raise ValueError("catalog_version must contain letters, digits, dot, underscore, or hyphen.")
+    if isinstance(catalog_sequence, bool) or not isinstance(catalog_sequence, int) or catalog_sequence < 1:
+        raise ValueError("catalog_sequence must be a positive integer.")
 
     output_path = os.path.realpath(os.path.abspath(output_path))
     entries = []
@@ -107,6 +110,7 @@ def build_pack_catalog(pack_paths, download_urls, output_path, catalog_version="
     catalog = {
         "format_version": 1,
         "catalog_version": str(catalog_version),
+        "catalog_sequence": catalog_sequence,
         "packs": entries
     }
     encoded = (json.dumps(
@@ -134,6 +138,7 @@ def build_pack_catalog(pack_paths, download_urls, output_path, catalog_version="
     return {
         "catalog_path": output_path,
         "catalog_version": str(catalog_version),
+        "catalog_sequence": catalog_sequence,
         "pack_count": len(entries),
         "catalog_size_bytes": len(encoded),
         "catalog_sha256": sha256_file(output_path),
@@ -154,10 +159,13 @@ def main(argv=None):
                         help="HTTPS download URL corresponding to each --pack, in the same order")
     parser.add_argument("--output", required=True)
     parser.add_argument("--catalog-version", default="1")
+    parser.add_argument("--catalog-sequence", type=int, default=1,
+                        help="Monotonically increasing signed catalog sequence number")
     args = parser.parse_args(argv)
     try:
         result = build_pack_catalog(
-            args.pack, args.url, args.output, args.catalog_version)
+            args.pack, args.url, args.output, args.catalog_version,
+            args.catalog_sequence)
     except (IOError, OSError, ValueError, KeyError, zipfile.BadZipFile) as exc:
         print("Catalog build failed: {0}".format(exc), file=sys.stderr)
         return 1

@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Safe local runtime for installing and searching OpenLexicon dictionary packs.
+"""Safe runtime for installing and searching authenticated OpenLexicon data packs.
 
-Catalogs are locally supplied JSON files. SHA-256 detects corruption but does not
-authenticate the catalog publisher; signed catalog verification is a separate step.
-Python 3.8+ standard library only.
+Public catalogs require a detached RSA-PSS/SHA-256 signature verified against
+the public key pinned by the application. Python 3.8+ standard library only.
 """
 from __future__ import print_function
 
@@ -21,8 +20,10 @@ from urllib.parse import urlsplit
 
 try:
     from tools.build_data_pack import validate_data_pack
+    from tools.catalog_signature import read_verified_catalog_bytes
 except ImportError:
     from build_data_pack import validate_data_pack
+    from catalog_signature import read_verified_catalog_bytes
 
 MAX_CATALOG_BYTES = 2 * 1024 * 1024
 MAX_CATALOG_PACKS = 300
@@ -107,6 +108,14 @@ def _sha256_file(path):
                 break
             digest.update(block)
     return digest.hexdigest()
+
+
+def _read_catalog_bytes(path):
+    with open(path, "rb") as handle:
+        data = handle.read(MAX_CATALOG_BYTES + 1)
+    if len(data) > MAX_CATALOG_BYTES:
+        raise ValueError("Catalog file exceeds the configured size limit.")
+    return data
 
 
 def _validate_catalog_entry(entry, supported_schema, app_version):
@@ -199,13 +208,19 @@ class _HttpsRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 class PackManager(object):
-    """Manage locally catalogued, independently versioned SQLite data packs."""
+    """Manage independently versioned packs from an authenticated catalog."""
 
     def __init__(self, packs_dir, catalog_path, registry_path,
-                 app_version="0.6.0", schema_version=11):
+                 app_version="0.6.0", schema_version=11,
+                 signature_path=None, public_key_path=None,
+                 require_signed_catalog=True):
         self.packs_dir = os.path.abspath(packs_dir)
         self.catalog_path = os.path.abspath(catalog_path)
         self.registry_path = os.path.abspath(registry_path)
+        self.signature_path = os.path.abspath(
+            signature_path or (self.catalog_path + ".sig"))
+        self.public_key_path = os.path.abspath(public_key_path) if public_key_path else None
+        self.require_signed_catalog = bool(require_signed_catalog)
         self.app_version = str(app_version)
         self.schema_version = int(schema_version)
         self._lock = threading.RLock()
@@ -214,7 +229,23 @@ class PackManager(object):
     def load_catalog(self):
         if not os.path.exists(self.catalog_path):
             return None
-        catalog = _json_read(self.catalog_path, MAX_CATALOG_BYTES)
+
+        signature_verified = False
+        catalog_bytes = None
+        if self.public_key_path and os.path.isfile(self.signature_path):
+            catalog_bytes = read_verified_catalog_bytes(
+                self.catalog_path, self.signature_path, self.public_key_path)
+            try:
+                catalog = json.loads(catalog_bytes.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError) as exc:
+                raise ValueError("Signed catalog JSON is invalid: " + str(exc))
+            signature_verified = True
+        elif self.require_signed_catalog:
+            raise ValueError(
+                "A signed catalog and the pinned catalog-public.pem key are required. "
+                "Unsigned catalogs are disabled in the application.")
+        else:
+            catalog = _json_read(self.catalog_path, MAX_CATALOG_BYTES)
         if not isinstance(catalog, dict) or catalog.get("format_version") != 1:
             raise ValueError("Unsupported or invalid catalog format.")
         version = catalog.get("catalog_version")
@@ -224,6 +255,15 @@ class PackManager(object):
         if not isinstance(entries, list) or len(entries) > MAX_CATALOG_PACKS:
             raise ValueError("Catalog pack list is invalid or too large.")
 
+        sequence = catalog.get("catalog_sequence")
+        if (isinstance(sequence, bool) or not isinstance(sequence, int) or
+                sequence < 1):
+            if signature_verified or self.require_signed_catalog:
+                raise ValueError("Signed catalog_sequence must be a positive integer.")
+            sequence = 1
+        if catalog_bytes is None:
+            catalog_bytes = _read_catalog_bytes(self.catalog_path)
+        catalog_digest = hashlib.sha256(catalog_bytes).hexdigest()
         validated = []
         seen = set()
         for entry in entries:
@@ -234,7 +274,31 @@ class PackManager(object):
                 raise ValueError("Catalog contains duplicate pack_id/pack_version.")
             seen.add(identity)
             validated.append(item)
-        return {"format_version": 1, "catalog_version": version, "packs": validated}
+
+        # Persist anti-rollback state only after the complete catalog has passed
+        # structural and pack-descriptor validation.
+        if signature_verified:
+            registry = self._load_registry()
+            highest_sequence = int(registry.get("highest_catalog_sequence", 0))
+            highest_digest = registry.get("highest_catalog_sha256")
+            if sequence < highest_sequence:
+                raise ValueError("Catalog rollback rejected: its sequence is older than a previously trusted catalog.")
+            if sequence == highest_sequence and highest_digest and catalog_digest != highest_digest:
+                raise ValueError("Catalog sequence was reused with different signed contents.")
+            if sequence > highest_sequence:
+                updated = dict(registry)
+                updated["highest_catalog_sequence"] = sequence
+                updated["highest_catalog_sha256"] = catalog_digest
+                _atomic_json_write(self.registry_path, updated)
+
+        return {
+            "format_version": 1,
+            "catalog_version": version,
+            "catalog_sequence": sequence,
+            "catalog_sha256": catalog_digest,
+            "signature_verified": signature_verified,
+            "packs": validated
+        }
 
     def _load_registry(self):
         if not os.path.exists(self.registry_path):
@@ -245,6 +309,14 @@ class PackManager(object):
         installed = registry.get("installed")
         if not isinstance(installed, dict):
             raise ValueError("Installed-pack registry has no installed map.")
+        highest_sequence = registry.get("highest_catalog_sequence", 0)
+        if (isinstance(highest_sequence, bool) or
+                not isinstance(highest_sequence, int) or highest_sequence < 0):
+            raise ValueError("Installed catalog sequence state is invalid.")
+        highest_digest = registry.get("highest_catalog_sha256")
+        if highest_digest is not None and (
+                not isinstance(highest_digest, str) or not HASH_RE.match(highest_digest)):
+            raise ValueError("Installed catalog digest state is invalid.")
         for pack_id, item in installed.items():
             _safe_id(pack_id, "installed pack_id")
             if pack_id == "base":
@@ -397,7 +469,11 @@ class PackManager(object):
             return {
                 "catalog_available": catalog is not None,
                 "catalog_version": catalog["catalog_version"] if catalog else None,
-                "catalog_trust": "unsigned_local_catalog",
+                "catalog_sequence": catalog["catalog_sequence"] if catalog else None,
+                "catalog_trust": (
+                    "signed_rsa_pss_sha256" if catalog and catalog["signature_verified"]
+                    else "unsigned_local_catalog" if catalog else "no_catalog"
+                ),
                 "packs": listed,
                 "installed_count": len(installed)
             }
@@ -551,10 +627,8 @@ class PackManager(object):
 
                 os.replace(staging_dir, destination)
                 staging_dir = None
-                new_registry = {
-                    "format_version": 1,
-                    "installed": dict(registry["installed"])
-                }
+                new_registry = dict(registry)
+                new_registry["installed"] = dict(registry["installed"])
                 new_registry["installed"][pack_id] = {
                     "pack_version": pack_version,
                     "archive_sha256": item["archive_sha256"],
@@ -591,10 +665,9 @@ class PackManager(object):
                 raise KeyError("This pack is not installed.")
             new_installed = dict(registry["installed"])
             del new_installed[pack_id]
-            _atomic_json_write(self.registry_path, {
-                "format_version": 1,
-                "installed": new_installed
-            })
+            updated_registry = dict(registry)
+            updated_registry["installed"] = new_installed
+            _atomic_json_write(self.registry_path, updated_registry)
             directory = os.path.join(self.packs_dir, pack_id)
             if os.path.islink(directory):
                 os.unlink(directory)

@@ -32,8 +32,8 @@ def sign_catalog(catalog_path, private_key_path, output_path,
         raise IOError("Private key file does not exist or is not a regular file.")
     if not os.path.isfile(public_key_path) or os.path.islink(public_key_path):
         raise IOError("Pinned public key file does not exist or is not a regular file.")
-    if catalog_path == output_path or private_key_path == output_path:
-        raise ValueError("Signature output must not overwrite the catalog or private key.")
+    if output_path in (catalog_path, private_key_path, public_key_path):
+        raise ValueError("Signature output must not overwrite the catalog or either key file.")
 
     parent = os.path.dirname(output_path)
     if parent and not os.path.isdir(parent):

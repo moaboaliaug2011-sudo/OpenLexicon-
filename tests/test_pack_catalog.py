@@ -72,11 +72,21 @@ class PackCatalogTests(unittest.TestCase):
         with open(self.catalog, "r", encoding="utf-8") as handle:
             catalog = json.load(handle)
         self.assertEqual(catalog["format_version"], 1)
+        self.assertEqual(catalog["catalog_sequence"], 1)
         self.assertEqual(catalog["packs"][0]["pack_id"], "english-arabic-core")
         self.assertEqual(catalog["packs"][0]["download_url"], url)
         self.assertEqual(len(catalog["packs"][0]["archive_sha256"]), 64)
         self.assertEqual(
             catalog["packs"][0]["sources"][0]["license_status"], "approved")
+
+    def test_rejects_invalid_catalog_sequence(self):
+        url = "https://downloads.example.invalid/openlexicon/english-arabic.zip"
+        for sequence in (0, -1, True):
+            with self.subTest(sequence=sequence):
+                with self.assertRaisesRegex(ValueError, "catalog_sequence"):
+                    build_pack_catalog(
+                        [self.pack], [url], self.catalog,
+                        "catalog-test", sequence)
 
     def test_rejects_non_https_download_url(self):
         with self.assertRaisesRegex(ValueError, "HTTPS"):

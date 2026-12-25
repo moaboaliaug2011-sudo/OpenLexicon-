@@ -95,8 +95,13 @@
 - [x] Implement local-catalog in-app download, archive size/SHA-256 verification, safe extraction, atomic installation, update, and removal
 - [x] Implement runtime search across the base dictionary and active installed source packs
 - [x] Preserve pack identity in search results, entry retrieval, and browser favorites to prevent cross-dictionary ID collisions
-- [ ] Sign catalogs and pin a publisher verification key before publishing a public catalog
-- [ ] Publish a trusted catalog and approved full dictionary release assets
+- [x] Add detached RSA-PSS/SHA-256 catalog signing and standard-library verification tools
+- [x] Require a valid signature and pinned public key before the app accepts a catalog
+- [x] Add monotonically increasing catalog sequence checks to reject rollback/reused sequence content
+- [x] Add a manual, checksum-pinned full Open English WordNet 2026 core import/validation/pack-build workflow
+- [ ] Generate and securely retain the production publisher private key; pin only its public key in an application release
+- [ ] Run and review the full WordNet workflow artifact, including import report, source isolation, and final pack checksum
+- [ ] Publish a trusted signed catalog and approved full dictionary release assets
 - [ ] Add download progress, pause/resume, retry, and disk-space preflight
 
 ## Later

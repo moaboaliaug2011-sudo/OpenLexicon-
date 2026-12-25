@@ -82,7 +82,8 @@ class PackRuntimeTests(unittest.TestCase):
         self._build_pack(self.pack_v2, "1.1.0")
         self.manager = PackManager(
             self.packs_dir, self.catalog_file, self.registry_file,
-            app_version="0.6.0", schema_version=11)
+            app_version="0.6.0", schema_version=11,
+            require_signed_catalog=False)
         self._write_catalog([self.pack_v1])
 
     def _build_pack(self, output, version):

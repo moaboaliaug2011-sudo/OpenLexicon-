@@ -96,6 +96,14 @@ def parse_rsa_public_key(pem_bytes):
         alg_tag, oid, alg_cursor = _read_der_tlv(algorithm, 0)
         if alg_tag != 0x06 or oid != RSA_ENCRYPTION_OID:
             raise ValueError("The trusted public key is not an RSA key.")
+        if alg_cursor < len(algorithm):
+            parameter_tag, parameter_value, alg_cursor = _read_der_tlv(
+                algorithm, alg_cursor)
+            if (parameter_tag != 0x05 or parameter_value or
+                    alg_cursor != len(algorithm)):
+                raise ValueError("RSA public-key algorithm parameters are invalid.")
+        elif alg_cursor != len(algorithm):
+            raise ValueError("RSA public-key algorithm parameters are invalid.")
         rsa_der = bit_string[1:]
 
     tag, rsa_body, rsa_end = _read_der_tlv(rsa_der, 0)
@@ -112,8 +120,9 @@ def parse_rsa_public_key(pem_bytes):
     bits = modulus.bit_length()
     if bits < RSA_MIN_BITS or bits > RSA_MAX_BITS:
         raise ValueError("RSA key size must be between 2048 and 8192 bits.")
-    if exponent < 3 or exponent % 2 == 0:
-        raise ValueError("RSA public exponent is invalid.")
+    if (modulus <= 0 or modulus % 2 == 0 or
+            exponent < 3 or exponent % 2 == 0 or exponent >= modulus):
+        raise ValueError("RSA public-key values are invalid.")
     return modulus, exponent
 
 
@@ -194,12 +203,14 @@ def decode_signature_file(signature_bytes):
     return signature
 
 
-def verify_catalog_signature(catalog_path, signature_path, public_key_path):
-    """Verify exact catalog bytes against a detached base64 signature and pinned key."""
-    for path, maximum, label in (
-            (catalog_path, MAX_CATALOG_BYTES, "catalog"),
-            (signature_path, MAX_SIGNATURE_BYTES, "signature"),
-            (public_key_path, MAX_PUBLIC_KEY_BYTES, "public key")):
+def read_verified_catalog_bytes(catalog_path, signature_path, public_key_path):
+    """Read and authenticate catalog bytes once, avoiding a verify/read race."""
+    paths = (
+        (catalog_path, MAX_CATALOG_BYTES, "catalog"),
+        (signature_path, MAX_SIGNATURE_BYTES, "signature"),
+        (public_key_path, MAX_PUBLIC_KEY_BYTES, "public key")
+    )
+    for path, maximum, label in paths:
         if not os.path.isfile(path) or os.path.islink(path):
             raise ValueError("Catalog " + label + " file is missing or not a regular file.")
         if os.path.getsize(path) > maximum:
@@ -208,9 +219,19 @@ def verify_catalog_signature(catalog_path, signature_path, public_key_path):
     with open(catalog_path, "rb") as handle:
         catalog_bytes = handle.read(MAX_CATALOG_BYTES + 1)
     with open(signature_path, "rb") as handle:
-        signature = decode_signature_file(handle.read(MAX_SIGNATURE_BYTES + 1))
+        signature_bytes = handle.read(MAX_SIGNATURE_BYTES + 1)
     with open(public_key_path, "rb") as handle:
         public_key = handle.read(MAX_PUBLIC_KEY_BYTES + 1)
+
+    if len(catalog_bytes) > MAX_CATALOG_BYTES:
+        raise ValueError("Catalog catalog file exceeds its size limit.")
+    signature = decode_signature_file(signature_bytes)
     if not rsa_pss_sha256_verify(catalog_bytes, signature, public_key):
         raise ValueError("Catalog signature verification failed.")
+    return catalog_bytes
+
+
+def verify_catalog_signature(catalog_path, signature_path, public_key_path):
+    """Verify a detached signature against the pinned RSA public key."""
+    read_verified_catalog_bytes(catalog_path, signature_path, public_key_path)
     return True

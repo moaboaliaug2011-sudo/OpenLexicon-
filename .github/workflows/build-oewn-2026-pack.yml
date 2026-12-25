@@ -1,0 +1,180 @@
+name: Build Open English WordNet 2026 data pack
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_every:
+        description: "Rows per durable import checkpoint"
+        required: true
+        default: "1000"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openlexicon-oewn-2026-pack
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Import, validate, and package OEWN 2026 core
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out OpenLexicon
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Download and verify the pinned upstream XML
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib
+          import urllib.request
+
+          url = "https://github.com/globalwordnet/english-wordnet/releases/download/2026-edition/english-wordnet-2026.xml.gz"
+          expected_size = 11306835
+          expected_sha256 = "4be64823834af267cb311995bcd46fca7a64f1c7d5b5f21c3fd747f78b861c5c"
+          path = "\${{ runner.temp }}/english-wordnet-2026.xml.gz"
+
+          request = urllib.request.Request(
+              url, headers={"User-Agent": "OpenLexicon-data-pack-builder/1.0"})
+          digest = hashlib.sha256()
+          total = 0
+          with urllib.request.urlopen(request, timeout=90) as response:
+              with open(path, "wb") as output:
+                  while True:
+                      block = response.read(1024 * 1024)
+                      if not block:
+                          break
+                      total += len(block)
+                      if total > expected_size:
+                          raise SystemExit("Upstream XML exceeds the pinned file size.")
+                      digest.update(block)
+                      output.write(block)
+          if total != expected_size:
+              raise SystemExit("Upstream XML size mismatch: {0}".format(total))
+          actual = digest.hexdigest()
+          if actual != expected_sha256:
+              raise SystemExit("Upstream XML SHA-256 mismatch: " + actual)
+          print("Pinned upstream XML verified:", total, actual)
+          PY
+
+      - name: Create an isolated schema-v11 database
+        run: python tools/create_empty_database.py --output "\${{ runner.temp }}/oewn-2026.sqlite"
+
+      - name: Import the full OEWN 2026 core dataset
+        run: >-
+          python tools/import_open_english_wordnet.py
+          --input "\${{ runner.temp }}/english-wordnet-2026.xml.gz"
+          --database "\${{ runner.temp }}/oewn-2026.sqlite"
+          --manifest data/manifests/open-english-wordnet-2026.json
+          --commit-every "\${{ inputs.commit_every }}"
+          --report "\${{ runner.temp }}/oewn-2026-import-report.json"
+
+      - name: Require complete upstream record counts
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import sqlite3
+
+          report_path = "\${{ runner.temp }}/oewn-2026-import-report.json"
+          with open(report_path, "r", encoding="utf-8") as handle:
+              report = json.load(handle)
+          status = (report.get("batch") or {}).get("status")
+          if status != "completed":
+              raise SystemExit("Full import did not complete: " + str(status))
+          metrics = report.get("metrics") or {}
+          entries = int(metrics.get("lexical_entries_seen", -1))
+          synsets = int(metrics.get("synsets_seen", -1))
+          if entries != 136018 or synsets != 107535:
+              raise SystemExit(
+                  "Upstream count mismatch: entries={0}, synsets={1}".format(entries, synsets))
+          db = sqlite3.connect("\${{ runner.temp }}/oewn-2026.sqlite")
+          try:
+              source_count = db.execute(
+                  "SELECT COUNT(*) FROM sources WHERE source_id='open-english-wordnet-2026'").fetchone()[0]
+              imported_entries = db.execute(
+                  "SELECT COUNT(*) FROM entries WHERE source_id='open-english-wordnet-2026'").fetchone()[0]
+              imported_senses = db.execute(
+                  "SELECT COUNT(*) FROM senses WHERE source_id='open-english-wordnet-2026'").fetchone()[0]
+              imported_synsets = db.execute(
+                  "SELECT COUNT(*) FROM synsets WHERE source_id='open-english-wordnet-2026'").fetchone()[0]
+          finally:
+              db.close()
+          if source_count != 1 or imported_entries < 136000 or imported_senses < 100000 or imported_synsets < 100000:
+              raise SystemExit(
+                  "Database checks failed: sources={0}, entries={1}, senses={2}, synsets={3}".format(
+                      source_count, imported_entries, imported_senses, imported_synsets))
+          print("Full import verified:", entries, "entries;", synsets, "synsets.")
+          PY
+
+      - name: Validate normalized database
+        run: python tools/validate_database.py --database "\${{ runner.temp }}/oewn-2026.sqlite"
+
+      - name: Build the source-isolated English WordNet data pack
+        run: >-
+          python tools/build_data_pack.py build
+          --database "\${{ runner.temp }}/oewn-2026.sqlite"
+          --output "\${{ runner.temp }}/open-english-wordnet-en-2026.1.zip"
+          --source-id open-english-wordnet-2026
+          --pack-id open-english-wordnet-en
+          --pack-version 2026.1
+          --language-pair en-en
+          --minimum-app-version 0.6.0
+          --license-file data/licenses/OPEN-ENGLISH-WORDNET-2026-LICENSE.md
+          --license-file data/licenses/OPEN-ENGLISH-WORDNET-2026-WNDB-LICENSE.txt
+          --notice-file data/licenses/OPEN-ENGLISH-WORDNET-2026-NOTICE.md
+
+      - name: Validate the generated pack
+        run: >-
+          python tools/build_data_pack.py validate
+          --pack "\${{ runner.temp }}/open-english-wordnet-en-2026.1.zip"
+
+      - name: Write pack build metadata
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+
+          path = "\${{ runner.temp }}/open-english-wordnet-en-2026.1.zip"
+          digest = hashlib.sha256()
+          with open(path, "rb") as handle:
+              for block in iter(lambda: handle.read(1024 * 1024), b""):
+                  digest.update(block)
+          metadata = {
+              "pack_file": os.path.basename(path),
+              "pack_size_bytes": os.path.getsize(path),
+              "pack_sha256": digest.hexdigest(),
+              "source_id": "open-english-wordnet-2026",
+              "dataset_version": "2026",
+              "edition": "core",
+              "upstream_xml_sha256": "4be64823834af267cb311995bcd46fca7a64f1c7d5b5f21c3fd747f78b861c5c",
+              "license": "CC-BY-4.0 plus included WordNet 3.1 attribution/license notice",
+              "publication_status": "build artifact only; not a public signed catalog release"
+          }
+          with open("\${{ runner.temp }}/oewn-2026-pack-metadata.json", "w", encoding="utf-8") as handle:
+              json.dump(metadata, handle, ensure_ascii=False, indent=2, sort_keys=True)
+              handle.write("\n")
+          print(json.dumps(metadata, ensure_ascii=False, indent=2))
+          PY
+
+      - name: Upload validated pack and import report
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-english-wordnet-en-2026.1
+          path: |
+            \${{ runner.temp }}/open-english-wordnet-en-2026.1.zip
+            \${{ runner.temp }}/oewn-2026-import-report.json
+            \${{ runner.temp }}/oewn-2026-pack-metadata.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

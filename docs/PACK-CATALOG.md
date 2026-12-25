@@ -2,41 +2,57 @@
 
 ## Purpose
 
-The catalog is a small JSON index that lets a future desktop or mobile pack manager discover approved dictionary packs without asking the user to navigate GitHub Releases or download URLs manually.
+The catalog is a small authenticated JSON index. Dictionary data stays in separate source-isolated ZIP packs; the catalog carries only metadata, source-license information, hashes, and HTTPS download URLs.
 
-The catalog contains metadata and HTTPS links only. Dictionary data remains in separate ZIP assets.
+## Catalog format v1
 
-## Version 1 shape
+The root object contains:
 
-The catalog root contains:
-- `format_version`: catalog schema version (currently 1)
-- `catalog_version`: publisher-controlled revision string
-- `packs`: an array of available pack descriptors
+- \`format_version\`: catalog schema version (1)
+- \`catalog_version\`: human-readable publisher revision
+- \`catalog_sequence\`: positive, monotonically increasing integer used for rollback detection
+- \`packs\`: array of validated pack descriptors
 
-Each pack descriptor includes:
-- Stable `pack_id` and `pack_version`
-- `language_pair`, minimum compatible app version, and database schema version
-- HTTPS `download_url`
-- Compressed archive size and SHA-256
-- Inner SQLite size and SHA-256
-- Source license/attribution metadata and included license/notice file paths
-- Record counts by supported table
+Each pack descriptor contains its pack ID/version, language pair, minimum app version, schema version, HTTPS URL, archive and database size/hash, record counts, source license information, and included license/notice file paths.
 
-The catalog SHA-256 printed by the builder can be used by a release pipeline for publication checks. It is not a digital signature. A future public distribution should serve the catalog over HTTPS and should add a signature or another trusted update mechanism before the application treats catalog entries as authentic.
+SHA-256 detects accidental corruption and validates the downloaded bytes against the signed descriptor. It does not authenticate the publisher by itself.
+
+## Detached signatures
+
+A public catalog is accepted by the application only when its exact JSON bytes verify against the public key pinned with the app:
+
+- Catalog: \`data/catalog.json\`
+- Detached base64 signature: \`data/catalog.json.sig\`
+- Pinned RSA public key: \`data/catalog-public.pem\`
+- Signature profile: RSA-PSS, SHA-256, MGF1-SHA-256, 32-byte salt
+
+The app fails closed when a catalog is present but the signature or pinned public key is missing or invalid. See [CATALOG-SIGNING.md](CATALOG-SIGNING.md) for key generation, signing, verification, key rotation, and sequence handling.
 
 ## Build a catalog
 
-First, build and validate each approved source-specific ZIP pack. Then supply each pack path and its matching HTTPS URL in the same order:
+First build and validate each approved source-specific ZIP pack. Then supply each pack and its matching HTTPS download URL in the same order:
 
-```bat
-python tools\build_pack_catalog.py --pack "C:\Dictionaries\english-arabic.zip" --url "https://github.com/example/OpenLexicon/releases/download/v1/english-arabic.zip" --output "C:\Dictionaries\catalog.json" --catalog-version "1"
-```
+\`\`\`sh
+python tools/build_pack_catalog.py \\
+  --pack dist/open-english-wordnet-en-2026.1.zip \\
+  --url https://github.com/OWNER/REPO/releases/download/data-v1/open-english-wordnet-en-2026.1.zip \\
+  --output data/catalog.json \\
+  --catalog-version data-v1 \\
+  --catalog-sequence 1
+\`\`\`
 
-Repeat `--pack` and `--url` for each item. The builder validates every pack, rejects non-HTTPS URLs, and refuses duplicate pack ID/version pairs. It writes the catalog atomically and sorts entries by pack identity so identical inputs produce identical JSON.
+The builder validates pack contents, refuses unapproved or mixed-source databases, rejects non-HTTPS URLs and duplicate pack identities, then writes deterministic JSON. Sign the result only after the final catalog content and release URLs are fixed.
 
-## Current limits
+## First source-specific pack workflow
 
-- No full dataset release assets or public catalog are published yet.
-- No desktop/mobile client downloads or installs packs yet.
-- A hash detects corruption or mismatched downloads; it does not authenticate who published a catalog.
-- Legal review, full source imports, and source-specific database preparation remain prerequisites before publishing packs.
+The manual GitHub Actions workflow \`Build Open English WordNet 2026 data pack\` downloads the pinned upstream XML, verifies its byte size and SHA-256, imports it into a new isolated SQLite database, checks the expected upstream entry/synset totals, validates the database, builds the pack with the complete upstream license and notice files, and uploads the resulting ZIP plus import report as a 30-day workflow artifact.
+
+This workflow is a reproducible build path, not an automatic public release. It does not publish a signed catalog or create a public release asset.
+
+## Current publication status
+
+- The catalog signer and RSA-PSS verifier are implemented; the app requires verified signatures for catalog-based installs.
+- A production publisher key pair has not been created or pinned yet. Do not use a test key as a production trust anchor.
+- The full WordNet pack build workflow is prepared, but the workflow has not yet been run and no full pack artifact has been validated.
+- There is no public signed catalog or public OpenLexicon dictionary pack release yet.
+- FreeDict and Kaikki remain separate candidates with additional rights review before packaging.

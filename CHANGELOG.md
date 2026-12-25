@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Added detached RSA-PSS/SHA-256 catalog signatures, standard-library verification, a publisher signing CLI, and a verification CLI.
+- Made the desktop server reject unsigned catalogs by default; added pinned-key configuration and persisted catalog-sequence rollback/reuse checks.
+- Added signature regression tests and fixed signed-catalog parsing to authenticate the exact bytes consumed by the JSON parser.
+- Added complete Open English WordNet 2026 upstream LICENSE.md and WNDB_License.txt copies to the repository's data-license folder.
+- Added a manual, checksum-pinned GitHub Actions workflow to import, validate, and package the full OEWN 2026 core dataset, then upload the validated pack and import report as a temporary build artifact. This workflow has not yet been run.
+- Added catalog-signing documentation and monotonic catalog sequence support. No production key pair, signed public catalog, or full dictionary pack release has been published.
+
 - Added a desktop in-app dictionary-pack manager backed by a reviewed local catalog at `data/catalog.json`, with HTTPS-only downloads, exact archive-size and SHA-256 checks, archive revalidation, declared-member-only extraction, and atomic activation.
 - Added versioned pack installation and updates with the previous active version retained until activation succeeds, plus pack removal that leaves browser favorites intact.
 - Added runtime search across the bundled database and active pack databases. Search results and entry lookups carry a pack identifier, and favorites use composite pack/entry keys to avoid collisions between dictionaries with identical entry IDs.

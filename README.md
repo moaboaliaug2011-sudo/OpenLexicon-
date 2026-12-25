@@ -146,14 +146,14 @@ OpenLexicon keeps the original spelling and source text intact. Arabic lookup ig
 
 The sample entries are demonstration content, not copied from U-Dictionary, Oxford, Cambridge, Collins, or other proprietary dictionaries. Their data-license status is explicitly marked PENDING_REVIEW; do not redistribute them as an approved standalone dataset until reviewed.
 
-Third-party data must not be imported or redistributed until the exact release license, attribution, and share-alike conditions have been checked. The desktop app now supports local-catalog data-pack installation and offline search; no approved full dictionary pack or public catalog is released yet. See DATA-SOURCES.md, docs/DATA-ENGINE.md, docs/DATA-PACKS.md, and docs/PACK-RUNTIME.md. The MIT license for application code does not automatically apply to datasets or audio.
+Third-party data must not be imported or redistributed until the exact release license, attribution, and share-alike conditions have been checked. The desktop app supports offline search across source-specific packs. Catalog-based installs now require a detached RSA-PSS/SHA-256 signature checked against a public key pinned with the app. A manual workflow is prepared to build the full Open English WordNet 2026 core pack, but it has not yet been run and no public pack/catalog release exists. See DATA-SOURCES.md, docs/DATA-ENGINE.md, docs/DATA-PACKS.md, docs/PACK-RUNTIME.md, docs/PACK-CATALOG.md, and docs/CATALOG-SIGNING.md. The MIT license for application code does not automatically apply to datasets or audio.
 
 ## Project structure
 
 - app/: web application
 - data/: demo entries and source manifest
 - schema/: normalized SQLite schema
-- tools/: dataset validation, importers, pack builder, catalog generator, and pack runtime
+- tools/: dataset validation, importers, pack builder, catalog generator, signature tools, and pack runtime
 - tests/: importer, pack installation, and API tests
 - docs/: architecture and data-engine notes
 - server.py: local server, dictionary search API, and data-pack management API

@@ -45,9 +45,9 @@ The builder validates pack contents, refuses unapproved or mixed-source database
 
 ## First source-specific pack workflow
 
-The manual GitHub Actions workflow \`Build Open English WordNet 2026 data pack\` downloads the pinned upstream XML, verifies its byte size and SHA-256, imports it into a new isolated SQLite database, checks the expected upstream entry/synset totals, validates the database, builds the pack with the complete upstream license and notice files, and uploads the resulting ZIP plus import report as a 30-day workflow artifact.
+The manual GitHub Actions workflow `Build Open English WordNet 2026 data pack` completed successfully on 2026-12-25 (workflow run `51833734478`). It downloaded the checksum-pinned upstream XML, imported it into an isolated SQLite database, checked the expected entry/synset totals, validated the database, built the source-isolated pack with license and notice files, and uploaded the ZIP plus import report as a 30-day workflow artifact. Exact record counts and SHA-256 values are in [WORDNET-2026-BUILD.md](WORDNET-2026-BUILD.md).
 
-This workflow is a reproducible build path, not an automatic public release. It does not publish a signed catalog or create a public release asset.
+This is a reproducible build validation, not a public release. The artifact expires on 2027-01-24 unless downloaded or copied elsewhere. The separate publishing workflow creates a signed prerelease and places the verified catalog plus signature into `data/` on `main`, but it remains gated on the production key and repository secrets.
 
 ## Current publication status
 

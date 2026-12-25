@@ -65,9 +65,9 @@ The 2026.1 pack is currently available only as a temporary workflow artifact. It
 ## Remaining publication requirements
 
 1. Generate a production RSA-3072 publisher key pair on a trusted machine.
-2. Commit only the matching public key at `data/catalog-public.pem` in the application release.
+2. Commit only the matching public key at `data/catalog-public.pem` in the application source.
 3. Store the encrypted private key and its passphrase as separate GitHub Actions repository secrets.
-4. Run `.github/workflows/publish-oewn-2026-release.yml` with a successful build run ID, a new release tag, and a strictly increasing catalog sequence.
-5. Integrate the pinned public key and signed catalog files into the application release so the pack manager can authenticate and install the pack.
+4. Run `.github/workflows/publish-oewn-2026-release.yml` with the successful build run ID, a new release tag, and a strictly increasing catalog sequence.
+5. After signature verification, the workflow creates the prerelease and commits the signed catalog and signature into `data/` on `main`, where the app's local pack manager can read them.
 
 Do not commit the private key or place it in workflow artifacts.

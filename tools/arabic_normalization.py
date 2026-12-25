@@ -48,7 +48,7 @@ def normalize_arabic(value):
     Ta marbuta (ة), hamza-bearing waw/yeh (ؤ/ئ), and ordinary letters remain
     distinct to avoid broad, misleading matches.
     """
-    text = unicodedata.normalize("NFC", str(value or "")).casefold()
+    text = unicodedata.normalize("NFKC", str(value or "")).casefold()
     text = text.translate(_ARABIC_TRANSLATION)
     output = []
     for character in text:

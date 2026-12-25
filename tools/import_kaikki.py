@@ -23,12 +23,14 @@ try:
         input_file_signature, load_import_checkpoint,
         save_import_checkpoint, clear_import_checkpoint
     )
+    from tools.arabic_normalization import normalize_search_text
 except ImportError:
     from import_reporting import build_import_report, persist_import_report, write_import_report
     from import_checkpoints import (
         input_file_signature, load_import_checkpoint,
         save_import_checkpoint, clear_import_checkpoint
     )
+    from arabic_normalization import normalize_search_text
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DATABASE = os.path.join(ROOT, "data", "openlexicon.sqlite")
@@ -186,9 +188,10 @@ def get_or_create_entry(connection, source_id, language, lemma, pos,
         source_id, external_entry_id, language, normalized, pos)
     connection.execute(
         "INSERT OR IGNORE INTO entries "
-        "(entry_id,language_code,lemma,normalized_lemma,homograph_number,part_of_speech,source_id) "
-        "VALUES (?,?,?,?,?,?,?)",
-        (entry_id, language, lemma, normalized, homograph, pos, source_id))
+        "(entry_id,language_code,lemma,normalized_lemma,homograph_number,part_of_speech,source_id,normalized_search_text) "
+        "VALUES (?,?,?,?,?,?,?,?)",
+        (entry_id, language, lemma, normalized, homograph, pos, source_id,
+         normalize_search_text(lemma, language)))
     return entry_id, True
 
 
@@ -253,9 +256,10 @@ def insert_translation(connection, source_id, entry_id, sense_id,
             source_id, entry_id, language_code, text, note or "")
         cursor = connection.execute(
             "INSERT OR IGNORE INTO entry_translations "
-            "(entry_translation_id,entry_id,language_code,text,nuance_note,"
-            "source_id,source_record_id,review_status) VALUES (?,?,?,?,?,?,?,?)",
-            (translation_id, entry_id, language_code, text, note,
+            "(entry_translation_id,entry_id,language_code,text,normalized_search_text,nuance_note,"
+            "source_id,source_record_id,review_status) VALUES (?,?,?,?,?,?,?,?,?)",
+            (translation_id, entry_id, language_code, text,
+             normalize_search_text(text, language_code), note,
              source_id, source_record_id, "needs_review"))
         record_type = "entry_translation"
         record_id = translation_id
@@ -264,9 +268,10 @@ def insert_translation(connection, source_id, entry_id, sense_id,
             source_id, sense_id, language_code, text, note or "")
         cursor = connection.execute(
             "INSERT OR IGNORE INTO translations "
-            "(translation_id,sense_id,language_code,text,nuance_note,source_id) "
-            "VALUES (?,?,?,?,?,?)",
-            (translation_id, sense_id, language_code, text, note, source_id))
+            "(translation_id,sense_id,language_code,text,normalized_search_text,nuance_note,source_id) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (translation_id, sense_id, language_code, text,
+             normalize_search_text(text, language_code), note, source_id))
         record_type = "translation"
         record_id = translation_id
     if cursor.rowcount:
@@ -279,7 +284,7 @@ def insert_translation(connection, source_id, entry_id, sense_id,
 
 
 def insert_form(connection, source_id, entry_id, external_record_id,
-                form_item, source_url):
+                form_item, source_url, language_code="en"):
     if not isinstance(form_item, dict):
         return False
     value = clean_text(form_item.get("form"))
@@ -303,9 +308,11 @@ def insert_form(connection, source_id, entry_id, external_record_id,
     cursor = connection.execute(
         "INSERT OR IGNORE INTO forms "
         "(form_id,entry_id,form,normalized_form,form_type,grammatical_features_json,"
-        "source_id,source_record_id,review_status) VALUES (?,?,?,?,?,?,?,?,?)",
+        "source_id,source_record_id,review_status,normalized_search_text) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?)",
         (form_id, entry_id, value, normalized_form, form_type, feature_json,
-         source_id, external_record_id, "needs_review"))
+         source_id, external_record_id, "needs_review",
+         normalize_search_text(value, language_code)))
     if cursor.rowcount:
         record_provenance(
             connection, "form", form_id, source_id, external_record_id,
@@ -616,7 +623,7 @@ def import_kaikki_jsonl(input_path, database_path=DEFAULT_DATABASE,
                         form_items.extend(record["forms"])
                     for form_item in form_items:
                         if insert_form(connection, source_id, entry_id, external_id,
-                                       form_item, source_url):
+                                       form_item, source_url, lang_code):
                             stats["forms_inserted"] += 1
 
                     sounds = record.get("sounds")
